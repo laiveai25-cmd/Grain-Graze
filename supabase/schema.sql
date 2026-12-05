@@ -209,6 +209,17 @@ drop policy if exists "members view receipts" on storage.objects;
 create policy "members view receipts" on storage.objects for select to authenticated
   using (bucket_id = 'receipts' and public.is_member());
 
+-- ---------- 8. Let signed-in users reach the tables (the rules above still decide what they see) ----
+-- Needed when "Grant API access to new tables automatically" is OFF in Supabase. Safe to run either way.
+-- Signed-out visitors (anon) get nothing.
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on public.chicken_batches, public.chicken_sales, public.chicken_deaths,
+  public.feed_purchases, public.misc_expenses, public.goat_records to authenticated;
+grant select on public.profiles, public.change_log to authenticated;
+grant execute on function public.is_owner(), public.is_member() to authenticated;
+revoke all on public.chicken_batches, public.chicken_sales, public.chicken_deaths, public.feed_purchases,
+  public.misc_expenses, public.goat_records, public.profiles, public.change_log from anon;
+
 -- ---------- 7. After creating the two logins, set Aminu as owner ------
 -- update public.profiles set role = 'owner', full_name = 'Aminu'  where email = 'AMINU_EMAIL_HERE';
 -- update public.profiles set role = 'worker', full_name = 'Bashir' where email = 'BASHIR_EMAIL_HERE';
