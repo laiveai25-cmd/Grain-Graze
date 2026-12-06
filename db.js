@@ -123,7 +123,7 @@
 
   // ------------------------------------------------------------ DEMO
   function DemoDB() {
-    const KEY = 'grain-graze-demo-v1';
+    const KEY = 'grain-graze-demo-v2';
     const USERS = {
       bashir: { id: 'u-bashir', full_name: 'Bashir', email: 'bashir@demo', role: 'worker' },
       aminu: { id: 'u-aminu', full_name: 'Aminu', email: 'aminu@demo', role: 'owner' },
@@ -152,10 +152,12 @@
           mk({ batch_id: b3.id, died_on: ymd(ago(2)), qty: 3, reason: 'Unknown' }, 2),
         ],
         feed_purchases: [
-          mk({ bought_on: ymd(ago(90)), bags: 10, price_per_bag: 21000, feed_type: 'Starter' }, 90),
-          mk({ bought_on: ymd(ago(60)), bags: 15, price_per_bag: 20500, feed_type: 'Finisher' }, 60),
-          mk({ bought_on: ymd(ago(35)), bags: 12, price_per_bag: 22000, feed_type: 'Starter' }, 35),
-          mk({ bought_on: ymd(ago(8)), bags: 14, price_per_bag: 22500, feed_type: 'Starter' }, 8),
+          mk({ bought_on: ymd(ago(90)), bags: 10, price_per_bag: 21000, feed_type: 'chicken_feed' }, 90),
+          mk({ bought_on: ymd(ago(60)), bags: 15, price_per_bag: 20500, feed_type: 'chicken_feed' }, 60),
+          mk({ bought_on: ymd(ago(40)), bags: 4, price_per_bag: 15000, feed_type: 'goat_feed' }, 40),
+          mk({ bought_on: ymd(ago(35)), bags: 12, price_per_bag: 22000, feed_type: 'chicken_feed' }, 35),
+          mk({ bought_on: ymd(ago(8)), bags: 14, price_per_bag: 22500, feed_type: 'chicken_feed' }, 8),
+          mk({ bought_on: ymd(ago(4)), bags: 3, price_per_bag: 15500, feed_type: 'goat_feed' }, 4),
         ],
         misc_expenses: [
           mk({ spent_on: ymd(ago(70)), category: 'medicine', for_animal: 'chickens', description: 'Vaccines', amount: 18000 }, 70),
