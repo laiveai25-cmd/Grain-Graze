@@ -232,7 +232,12 @@
       S.data = data; S.people = Object.fromEntries(people.map((p) => [p.id, p]));
       render();
     } catch (e) {
-      app.innerHTML = `<div class="center-card"><h2>Could not load records</h2><p>${esc(friendlyError(e))}</p><button class="btn" data-act="retry">Try again</button> <button class="btn ghost" data-act="logout">Sign out</button></div>`;
+      const raw = String((e && e.message) || e || '');
+      const setup = /permission denied|row-level security|relation .* does not exist|function .* does not exist/i.test(raw);
+      app.innerHTML = `<div class="center-card"><h2>Could not load records</h2>
+        <p>${setup ? 'The farm database is not fully set up yet. Please contact Laive AI.' : esc(friendlyError(e))}</p>
+        ${raw ? `<p class="note">Details for Laive AI: ${esc(raw)}</p>` : ''}
+        <button class="btn" data-act="retry">Try again</button> <button class="btn ghost" data-act="logout">Sign out</button></div>`;
     }
   }
   async function reload() { S.data = await DB.loadAll(); render(); }
@@ -290,14 +295,20 @@
   };
   function header() {
     const install = S.installEvt ? '<button class="chip" data-act="install">Install app</button>' : '';
-    return `<header class="top">${brand()}<div class="top-r">${install}<span class="me">${esc(S.profile.full_name || S.profile.email)}</span><button class="chip" data-act="logout">Sign out</button></div></header>
+    const sw = isOwner() ? `<button class="chip switch" data-act="switchview" aria-label="Switch to ${ownerView() === 'owner' ? 'record screens' : 'dashboard'}">${ownerView() === 'owner' ? 'Record view' : 'Dashboard'}</button>` : '';
+    return `<header class="top">${brand()}<div class="top-r">${install}${sw}<span class="me">${esc(S.profile.full_name || S.profile.email)}</span><button class="chip" data-act="logout">Sign out</button></div></header>
       ${DB.mode === 'demo' ? '<div class="demo-bar">Demo mode: sample data only <button class="link" data-act="demoreset">Reset demo</button></div>' : ''}
       <div class="offline" ${navigator.onLine ? 'hidden' : ''}>No signal. Entries can't be saved until you're back online.</div>`;
   }
 
+  // Owners can switch between the dashboard and the simple record screens. This only changes what is shown;
+  // permissions always come from the person's real role in the database.
+  const viewKey = () => `gg-view:${S.profile && S.profile.id}`;
+  const ownerView = () => { try { return localStorage.getItem(viewKey()) || 'owner'; } catch (e) { return 'owner'; } };
+  const isOwner = () => S.profile && S.profile.role === 'owner';
   function render() {
     if (!S.data) return;
-    if (S.profile.role === 'owner') renderOwner(); else renderWorker();
+    if (isOwner() && ownerView() === 'owner') renderOwner(); else renderWorker();
   }
 
   function recordGrid() {
@@ -315,7 +326,7 @@
       </div>
       <h2 class="sec">What do you want to record?</h2>
       ${recordGrid()}
-      <h2 class="sec">Recent entries <small>You can change your own entries for 24 hours</small></h2>
+      <h2 class="sec">Recent entries <small>${isOwner() ? 'As an owner you can change any entry. Tap Dashboard (top) for reports.' : 'You can change your own entries for 24 hours'}</small></h2>
       <div class="card flush">${entryList(recent)}</div>
     </main>`;
   }
@@ -811,6 +822,11 @@
       case 'install': if (S.installEvt) { S.installEvt.prompt(); S.installEvt = null; render(); } break;
       case 'tab': closeSheet(); S.tab = t.dataset.tab; render(); window.scrollTo(0, 0); if (S.tab === 'entries') loadChangeLog(); break;
       case 'chooser': openChooser(); break;
+      case 'switchview': {
+        try { localStorage.setItem(viewKey(), ownerView() === 'owner' ? 'worker' : 'owner'); } catch (err) {}
+        closeSheet(); render(); window.scrollTo(0, 0);
+        toast(ownerView() === 'owner' ? 'Dashboard' : 'Record view: the same screens Bashir uses'); break;
+      }
       case 'pmode': {
         const mode = t.dataset.mode;
         S.month = mode === 'all' ? '' : mode === 'week' ? thisWeek() : thisMonth();
