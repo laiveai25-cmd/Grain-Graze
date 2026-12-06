@@ -70,18 +70,23 @@
     const chickSales = sales.filter((x) => inMonth(x.sold_on, month)).reduce((a, x) => a + n(x.qty) * n(x.price_each), 0);
     const g = goatSummary(goats, month);
     const chicks = batches.filter((x) => inMonth(x.bought_on, month)).reduce((a, x) => a + n(x.qty) * n(x.price_each), 0);
-    const feedMoney = feed.filter((x) => inMonth(x.bought_on, month)).reduce((a, x) => a + n(x.bags) * n(x.price_per_bag), 0);
-    const feedBags = feed.filter((x) => inMonth(x.bought_on, month)).reduce((a, x) => a + n(x.bags), 0);
+    // Feed is either chicken feed or goat feed. Older entries with no type count as chicken feed.
+    const feedIn = feed.filter((x) => inMonth(x.bought_on, month));
+    const isGoat = (x) => x.feed_type === 'goat_feed';
+    const feedMoneyOf = (goat) => feedIn.filter((x) => isGoat(x) === goat).reduce((a, x) => a + n(x.bags) * n(x.price_per_bag), 0);
+    const feedBagsOf = (goat) => feedIn.filter((x) => isGoat(x) === goat).reduce((a, x) => a + n(x.bags), 0);
+    const chickenFeedBags = feedBagsOf(false), goatFeedBags = feedBagsOf(true);
     const miscBy = (c) => misc.filter((x) => x.category === c && inMonth(x.spent_on, month)).reduce((a, x) => a + n(x.amount), 0);
     const spend = {
-      chicks, feed: feedMoney,
+      chicks, chicken_feed: feedMoneyOf(false), goat_feed: feedMoneyOf(true),
       medicine: miscBy('medicine'), light_bulbs: miscBy('light_bulbs'),
       electricity: miscBy('electricity'), other: miscBy('other'),
       goats_bought: g.boughtMoney,
     };
     const moneyIn = chickSales + g.soldMoney;
     const moneyOut = Object.values(spend).reduce((a, v) => a + v, 0);
-    return { chickSales, goatSales: g.soldMoney, moneyIn, spend, moneyOut, profit: moneyIn - moneyOut, feedBags };
+    return { chickSales, goatSales: g.soldMoney, moneyIn, spend, moneyOut, profit: moneyIn - moneyOut,
+      chickenFeedBags, goatFeedBags, feedBags: chickenFeedBags + goatFeedBags };
   }
 
   function lastMonths(endMonth, count) {
@@ -100,13 +105,13 @@
     return out;
   }
 
-  // Money split by animal. Feed is chicken feed, so it counts under chickens.
+  // Money split by animal. Chicken feed counts under chickens, goat feed under goats.
   // Spending tagged "Whole farm" stays on its own line and is never guessed onto an animal.
   function animalSplit(data, p) {
     const m = moneySummary(data, p);
     const miscFor = (a) => data.misc.filter((x) => (x.for_animal || 'general') === a && inPeriod(x.spent_on, p)).reduce((s, x) => s + n(x.amount), 0);
-    const chickens = { moneyIn: m.chickSales, moneyOut: m.spend.chicks + m.spend.feed + miscFor('chickens') };
-    const goats = { moneyIn: m.goatSales, moneyOut: m.spend.goats_bought + miscFor('goats') };
+    const chickens = { moneyIn: m.chickSales, moneyOut: m.spend.chicks + m.spend.chicken_feed + miscFor('chickens') };
+    const goats = { moneyIn: m.goatSales, moneyOut: m.spend.goats_bought + m.spend.goat_feed + miscFor('goats') };
     chickens.profit = chickens.moneyIn - chickens.moneyOut;
     goats.profit = goats.moneyIn - goats.moneyOut;
     const farm = { moneyOut: miscFor('general') };
