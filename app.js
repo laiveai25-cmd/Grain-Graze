@@ -67,6 +67,7 @@
   const REASONS = ['Sickness', 'Heat', 'Cold', 'Attacked by animal', 'Crushed / injured', 'Unknown', 'Other'];
   const MISC_CATS = { medicine: 'Medicine', light_bulbs: 'Light bulbs', electricity: 'Electricity', other: 'Other' };
   const FOR = { chickens: 'Chickens', goats: 'Goats', general: 'Whole farm' };
+  const FEED_TYPES = { chicken_feed: 'Chicken feed', goat_feed: 'Goat feed' };
   const GOAT_TYPES = { birth: 'Goats gave birth', death: 'Goat died', bought: 'Goats bought', sold: 'Goats sold', starting_count: 'Starting count' };
   const GOAT_QTY = { starting_count: 'How many goats are on the farm now?', birth: 'How many kids were born?', death: 'How many died?', bought: 'How many bought?', sold: 'How many sold?' };
 
@@ -127,17 +128,18 @@
       describe: (r) => ({ title: 'Chickens died', detail: `Batch ${batchName(r.batch_id)} · ${count(r.qty)} died${r.reason ? ' · ' + r.reason : ''}`, amount: 0, dir: 'none' }),
     },
     feed: {
-      table: 'feed_purchases', art: 'feed-sack', animal: 'chickens', label: 'Chicken feed bought', btn: 'Feed bought', date: 'bought_on',
+      table: 'feed_purchases', art: 'feed-sack', animal: null, label: 'Feed bought', btn: 'Feed bought', date: 'bought_on',
       fields: [
+        { key: 'feed_type', label: 'Which feed?', type: 'choice', options: FEED_TYPES, req: true },
         { key: 'bought_on', label: 'Date bought', type: 'date', req: true },
         { key: 'bags', label: 'How many bags?', type: 'int', req: true },
         { key: 'price_per_bag', label: 'Price for each bag (₦)', type: 'money', req: true },
         { key: '_total', type: 'total', calc: (v) => n(v.bags) * n(v.price_per_bag), text: 'Total paid' },
-        { key: 'feed_type', label: 'Type of feed (optional)', type: 'text', list: ['Starter', 'Grower', 'Finisher', 'Concentrate'] },
+
         { key: 'notes', label: 'Notes (optional)', type: 'textarea' },
         { key: 'receipt_path', label: 'Receipt photo (optional)', type: 'photo' },
       ],
-      describe: (r) => ({ title: 'Feed bought', detail: `${count(r.bags)} bags × ${naira(r.price_per_bag)}${r.feed_type ? ' · ' + r.feed_type : ''}`, amount: n(r.bags) * n(r.price_per_bag), dir: 'out' }),
+      describe: (r) => ({ title: FEED_TYPES[r.feed_type] ? FEED_TYPES[r.feed_type] + ' bought' : 'Feed bought', detail: `${count(r.bags)} bags × ${naira(r.price_per_bag)}`, amount: n(r.bags) * n(r.price_per_bag), dir: 'out' }),
     },
     misc: {
       table: 'misc_expenses', art: 'receipt', animal: null, label: 'Other spending', btn: 'Other spending', date: 'spent_on',
@@ -187,7 +189,11 @@
     },
   };
   const art = (kind, cls = 'art') => `<img class="${cls}" src="illus/${KINDS[kind].art}.svg" alt="">`;
-  const animalOf = (kind, row) => KINDS[kind].animal || (row && row.for_animal) || 'general';
+  const animalOf = (kind, row) => {
+    if (KINDS[kind].animal) return KINDS[kind].animal;
+    if (kind === 'feed') return row ? (row.feed_type === 'goat_feed' ? 'goats' : 'chickens') : 'general';
+    return (row && row.for_animal) || 'general';
+  };
   const ANIMAL_LABEL = { chickens: 'Chickens', goats: 'Goats', general: 'Whole farm' };
   const KIND_BY_TABLE = Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [v.table, k]));
 
@@ -376,7 +382,7 @@
       ${key === 'general' ? `<div class="arow"><span>Shared costs</span><b>${naira(x.moneyOut)}</b></div><p class="note">Electricity and other costs tagged "Whole farm". Not split between animals.</p>` :
       `<div class="arow"><span>Money in</span><b>${naira(x.moneyIn)}</b></div><div class="arow"><span>Money out</span><b>${naira(x.moneyOut)}</b></div>
        <div class="arow total ${x.profit >= 0 ? 'pos-t' : 'neg-t'}"><span>${plWord(x.profit)}</span><b>${naira(Math.abs(x.profit))}</b></div>${extra || ''}`}</div>`;
-    return `<div class="acards">${card('chickens', split.chickens, '<p class="note">Includes chicks, feed and chicken medicine.</p>')}${card('goats', split.goats)}${card('general', split.farm)}</div>
+    return `<div class="acards">${card('chickens', split.chickens, '<p class="note">Includes chicks, chicken feed and chicken medicine.</p>')}${card('goats', split.goats, '<p class="note">Includes goats bought, goat feed and goat medicine.</p>')}${card('general', split.farm)}</div>
       <div class="farm-total ${split.total >= 0 ? 'good' : 'bad'}"><span>Whole farm, after shared costs</span><b>${plWord(split.total)} ${naira(Math.abs(split.total))}</b></div>`;
   }
 
@@ -419,8 +425,9 @@
   function ownerOverview() {
     const m = S.month, money = C.moneySummary(dataBundle(), m), split = C.animalSplit(dataBundle(), m);
     const sums = summaries();
-    const SPEND_LABELS = { chicks: 'Chicks bought', feed: 'Feed', medicine: 'Medicine', light_bulbs: 'Light bulbs', electricity: 'Electricity', other: 'Other', goats_bought: 'Goats bought' };
-    const SPEND_ANIMAL = { chicks: 'chickens', feed: 'chickens', goats_bought: 'goats' };
+    const SPEND_LABELS = { chicks: 'Chicks bought', chicken_feed: 'Chicken feed', goat_feed: 'Goat feed', medicine: 'Medicine', light_bulbs: 'Light bulbs', electricity: 'Electricity', other: 'Other', goats_bought: 'Goats bought' };
+    const SPEND_ANIMAL = { chicks: 'chickens', chicken_feed: 'chickens', goat_feed: 'goats', goats_bought: 'goats' };
+    const BAGS = { chicken_feed: money.chickenFeedBags, goat_feed: money.goatFeedBags };
     const maxSpend = Math.max(1, ...Object.values(money.spend));
     const pl = money.profit;
     const g = C.goatSummary(S.data.goat_records, m);
@@ -437,7 +444,7 @@
         <section class="card"><h3>Profit or loss by ${periodMode() === 'week' ? 'week (last 8)' : 'month (last 6)'}</h3>${trendChart(trendSeries())}</section>
         <section class="card"><h3>Where the money went</h3>
           ${money.moneyOut ? Object.entries(money.spend).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).map(([k, v]) => `
-            <div class="hbar"><div class="hbar-l"><span>${SPEND_LABELS[k]}${k === 'feed' ? ` <small>(${count(money.feedBags)} bags)</small>` : ''}</span><b>${naira(v)}</b></div><div class="hbar-t"><i class="${SPEND_ANIMAL[k] ? 'h-' + SPEND_ANIMAL[k] : ''}" style="width:${(v / maxSpend) * 100}%"></i></div></div>`).join('') : '<p class="muted">No spending recorded for this period.</p>'}
+            <div class="hbar"><div class="hbar-l"><span>${SPEND_LABELS[k]}${BAGS[k] ? ` <small>(${count(BAGS[k])} bags)</small>` : ''}</span><b>${naira(v)}</b></div><div class="hbar-t"><i class="${SPEND_ANIMAL[k] ? 'h-' + SPEND_ANIMAL[k] : ''}" style="width:${(v / maxSpend) * 100}%"></i></div></div>`).join('') : '<p class="muted">No spending recorded for this period.</p>'}
         </section>
       </div>
       <section class="card"><h3>Chicken batches</h3>${batchTable(sums)}</section>
@@ -488,15 +495,15 @@
         <div class="kpi a-chickens"><span>Chickens alive now</span><b>${count(chickensAlive())}</b></div>
         <div class="kpi"><span>Sold</span><b>${count(sold)}</b><small>${naira(money.chickSales)}</small></div>
         <div class="kpi"><span>Died</span><b>${count(died)}</b></div>
-        <div class="kpi"><span>Feed bought</span><b>${count(money.feedBags)} bags</b><small>${naira(money.spend.feed)}</small></div>
+        <div class="kpi"><span>Chicken feed bought</span><b>${count(money.chickenFeedBags)} bags</b><small>${naira(money.spend.chicken_feed)}</small></div>
         <div class="kpi"><span>Medicine and other</span><b>${naira(chickMisc)}</b></div>
-        <div class="kpi ${split.profit >= 0 ? 'good' : 'bad'}"><span>${plWord(split.profit)} on chickens</span><b>${naira(Math.abs(split.profit))}</b><small>Sales minus chicks, feed and medicine</small></div>
+        <div class="kpi ${split.profit >= 0 ? 'good' : 'bad'}"><span>${plWord(split.profit)} on chickens</span><b>${naira(Math.abs(split.profit))}</b><small>Sales minus chicks, chicken feed and medicine</small></div>
       </div>
       <section class="card"><h3>All batches</h3>${batchTable(sums)}</section>`;
   }
 
   function ownerGoats() {
-    const m = S.month, g = C.goatSummary(S.data.goat_records, m), split = C.animalSplit(dataBundle(), m).goats;
+    const m = S.month, g = C.goatSummary(S.data.goat_records, m), split = C.animalSplit(dataBundle(), m).goats, money = C.moneySummary(dataBundle(), m);
     const goatMisc = S.data.misc_expenses.filter((x) => x.for_animal === 'goats' && C.inMonth(x.spent_on, m)).reduce((a, x) => a + n(x.amount), 0);
     const list = allEntries().filter((e) => e.kind === 'goat' && C.inMonth(e.date, m));
     return `${pageHead('Goats')}
@@ -506,8 +513,9 @@
         <div class="kpi"><span>Died</span><b>${count(g.died)}</b></div>
         <div class="kpi"><span>Bought</span><b>${count(g.bought)}</b><small>${naira(g.boughtMoney)}</small></div>
         <div class="kpi"><span>Sold</span><b>${count(g.sold)}</b><small>${naira(g.soldMoney)}</small></div>
+        <div class="kpi"><span>Goat feed bought</span><b>${count(money.goatFeedBags)} bags</b><small>${naira(money.spend.goat_feed)}</small></div>
         <div class="kpi"><span>Medicine and other</span><b>${naira(goatMisc)}</b></div>
-        <div class="kpi ${split.profit >= 0 ? 'good' : 'bad'}"><span>${plWord(split.profit)} on goats</span><b>${naira(Math.abs(split.profit))}</b><small>Sales minus goats bought and medicine</small></div>
+        <div class="kpi ${split.profit >= 0 ? 'good' : 'bad'}"><span>${plWord(split.profit)} on goats</span><b>${naira(Math.abs(split.profit))}</b><small>Sales minus goats bought, goat feed and medicine</small></div>
       </div>
       <section class="card flush-b"><h3>Goat records</h3>${entryList(list)}</section>`;
   }
@@ -519,8 +527,8 @@
     return `${pageHead('Spending')}
       <div class="kpis">
         <div class="kpi"><span>Total spent</span><b>${naira(money.moneyOut)}</b></div>
-        <div class="kpi a-chickens"><span>On chickens</span><b>${naira(split.chickens.moneyOut)}</b><small>Chicks ${naira(money.spend.chicks)} · Feed ${naira(money.spend.feed)}</small></div>
-        <div class="kpi a-goats"><span>On goats</span><b>${naira(split.goats.moneyOut)}</b></div>
+        <div class="kpi a-chickens"><span>On chickens</span><b>${naira(split.chickens.moneyOut)}</b><small>Chicks ${naira(money.spend.chicks)} · Feed ${naira(money.spend.chicken_feed)}</small></div>
+        <div class="kpi a-goats"><span>On goats</span><b>${naira(split.goats.moneyOut)}</b><small>Goats ${naira(money.spend.goats_bought)} · Feed ${naira(money.spend.goat_feed)}</small></div>
         <div class="kpi"><span>Whole farm</span><b>${naira(split.farm.moneyOut)}</b><small>Electricity and shared costs</small></div>
         <div class="kpi"><span>Receipts attached</span><b>${withReceipt} of ${list.length}</b></div>
       </div>
@@ -625,7 +633,7 @@
 
   // ---------------- forms
   // Remembered prices: the last price Bashir used for each kind of entry
-  const memKey = (kind, field, v) => `gg-last:${kind}:${kind === 'goat' ? (v.record_type || '') + ':' : ''}${field}`;
+  const memKey = (kind, field, v) => `gg-last:${kind}:${kind === 'goat' ? (v.record_type || '') + ':' : kind === 'feed' ? (v.feed_type || '') + ':' : ''}${field}`;
   const memGet = (k) => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
   const memSet = (k, val) => { try { localStorage.setItem(k, String(val)); } catch (e) {} };
   function fillRemembered(kind, v, F) {
@@ -742,6 +750,7 @@
       if (t.type === 'date') form.querySelectorAll(`[data-for="${t.name}"].qchip`).forEach((c) => c.classList.toggle('on', c.dataset.date === val));
       if (t.type === 'radio') {
         if (F.kind === 'goat' && !F.row) { v.price_each = ''; F.remembered = {}; fillRemembered('goat', v, F); }
+        if (F.kind === 'feed' && !F.row && t.name === 'feed_type') { v.price_per_bag = ''; F.remembered = {}; fillRemembered('feed', v, F); }
         return drawForm();
       }
       updateLive(form, k, v);
