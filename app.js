@@ -230,7 +230,7 @@
   }
 
   async function start() {
-    app.innerHTML = '<div class="loading"><div class="spinner"></div>Loading farm records…</div>';
+    app.innerHTML = '<div class="loading"><img class="loading-logo" src="brand/logo-original-style.svg" alt="Grain-Graze Agricultural &amp; Consultancy LTD"><div class="spinner"></div><span>Loading farm records…</span></div>';
     try {
       S.profile = await DB.profile();
       if (!S.profile || !S.profile.role) return renderNoRole();
