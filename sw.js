@@ -1,7 +1,7 @@
 /* Grain-Graze service worker — keeps the app screens on the phone so it opens fast.
    Farm records always come live from the database (never cached). */
-const CACHE = 'grain-graze-v2';
-const SHELL = ['./', 'index.html', 'styles.css', 'config.js', 'calc.js', 'db.js', 'app.js', 'icon.svg', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest', 'brand/logo-original-style.svg',
+const CACHE = 'grain-graze-v3';
+const SHELL = ['./', 'index.html', 'styles.css', 'config.js', 'calc.js', 'db.js', 'app.js', 'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png', 'manifest.webmanifest', 'brand/logo-original-style.svg',
   'illus/chick.svg', 'illus/chicken.svg', 'illus/sale.svg', 'illus/feather.svg', 'illus/feed-sack.svg', 'illus/receipt.svg', 'illus/goat.svg', 'illus/egg.svg'];
 
 self.addEventListener('install', (e) => {
