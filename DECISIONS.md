@@ -1,0 +1,20 @@
+# Decision log
+
+Why things are the way they are. Newest first. Add an entry whenever a choice could reasonably have gone another way.
+
+| Date | Decision | Why | Alternatives turned down |
+|---|---|---|---|
+| 2026-12-11 | Owners add staff with a **first password they hand over**, not an email invite | Supabase's built-in email sender has a low hourly limit and may not reach staff inboxes; workers may not use email. A password can be read out over the phone | Email invites (needs a custom email sender); self sign-up with approval (strangers could create logins) |
+| 2026-12-11 | New logins made outside the app start with **no access** | Stops a login created by mistake (or by sign-up, if ever turned on) from seeing farm records | Default to worker (v1 behaviour) |
+| 2026-12-11 | Role/access for staff-made logins comes from **app_metadata**, not user_metadata | Only the secret key can set app_metadata; a person signing up could set their own user_metadata to "owner" | Trust user_metadata |
+| 2026-12-11 | **Offline: only new entries** are kept and sent later; edits/deletes of sent entries need signal | New entries are what happens in the field; offline edits of shared records can clash with an owner's edit | Full two-way offline sync (much more complex, needs conflict rules) |
+| 2026-12-11 | Offline entries get their **id on the phone** (UUID) | Makes resending safe: the second send is refused as "already exists" and treated as done | Server-made ids (a lost reply would create duplicates) |
+| 2026-12-11 | Server sets `created_by` / `created_at` on insert (trigger) | The 24-hour edit window is based on `created_at`; a phone could otherwise send a future date and keep editing forever | Trust the phone's values |
+| 2026-12-11 | Code split into **ES modules, still no build step** | Easier to grow and to test; Vercel and phones load modules natively | Framework + build (React etc.): heavier, breaks the no-dependency rule |
+| 2026-12-11 | Database changes as **numbered migrations** (`supabase/migrations/`) | Any project can be rebuilt from zero; history is readable; the connector records what was applied | One big `schema.sql` re-run each time (v1) |
+| 2026-12-11 | Staff tab added as a 6th tab in the owner menu | Owners need it rarely but must find it; fits on a 390 px phone | Hidden settings menu |
+| 2026-12-11 | On phones, **Change password** moved to the bottom of the screen | In live mode the header (logo + Record view + Password + Sign out) didn't fit a phone and hid the name | Account menu (changes the header the support guide shows) |
+| 2026-12 (v1) | Feed must be **Chicken feed or Goat feed** | Money per animal needs to know which animals the feed was for | Optional / "general" feed |
+| 2026-12 (v1) | Batch ID = `W{week of month}-{MM}-{YYYY}`, one batch per week | Matches how the farm already names batches | Free text |
+| 2026-12 (v1) | Money counted on the day it moved (cash view) | Simple for the owner to check against cash | Spreading chick/feed cost over a batch's life |
+| 2026-12 (v1) | Whole-farm costs (e.g. electricity) are never split between animals | Any split would be a guess | Split by headcount |

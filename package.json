@@ -1,0 +1,4 @@
+{
+  "//": "Lets Node run the tests as modules. Not used by the app or Vercel.",
+  "type": "module"
+}

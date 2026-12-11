@@ -1,0 +1,4 @@
+{
+  "//": "Lets Node run these browser modules in the tests. The browser and Vercel ignore this file.",
+  "type": "module"
+}

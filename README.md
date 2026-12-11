@@ -1,66 +1,37 @@
-# Grain-Graze Agricultural & Consultancy LTD — farm records app
+# Database (Supabase)
 
-A phone app (PWA) for Bashir to record chickens, goats, feed and spending, and a dashboard for Aminu to see everything. Built by Laive AI.
+Project: **Grain-Graze Free** (LaiveAI org). Everything the database needs is in this folder.
 
-No build step and no outside libraries: plain HTML, CSS and JavaScript. Hosted on Vercel, data in Supabase.
+## Migrations
 
-## Look and feel
+Run in number order. Each file is safe to re-run. **Never edit a file that has been applied; add the next number.**
 
-The app uses **Design System A: Fresh & Trusted Farm** (green-led, soft rounded shapes, filled illustrations). Colours, corner sizes and spacing in `styles.css` are copied from that system's tokens. Chickens, goats, profit and loss always use the shared meaning colours, and profit/loss always shows ▲/▼ and the word.
+| File | What | Applied to live |
+|---|---|---|
+| `migrations/0001_baseline.sql` | Tables, rules, triggers, receipt storage as of app v1 (2026-12-10) | yes (as the old schema.sql) |
+| `migrations/0002_v2_hardening_staff.sql` | Access flag + staff management, server-set who/when, one change-log trigger, tighter grants, faster policies, indexes | see CHANGELOG.md |
 
-Fonts are Fraunces (headings) and Nunito Sans (text), loaded from Google Fonts without blocking the page. With no internet the app falls back to Georgia and the phone's own sans font, and keeps working.
+**New project from zero:** SQL Editor → run `0001`, then `0002`, … in order. Then deploy the Edge Function (below).
 
-What Bashir gets: brand illustrations on every button and entry, +/− buttons on counts, Today/Yesterday date buttons, the last price used filled in for him (per entry type, and per goat event), and "Save & record another" for several sales in a row.
+**Health check (read-only):** `audit.sql` lists tables, rules, grants, triggers, people and indexes so the live database can be compared with these files.
 
-What Aminu gets: Week (Monday to Sunday), Month and All time views; chickens vs goats money in, money out and profit, with whole-farm costs on their own line; a chickens-vs-goats profit chart; bottom tabs on a phone and a side menu on a laptop.
+**Test before applying:** `bash tests/db/run.sh` (needs local Postgres) applies every file twice to a throwaway database and checks the security rules.
 
-## Files
+## Edge Function "staff"
 
-| File | What it does |
-|---|---|
-| index.html | Page shell |
-| styles.css | Look and feel |
-| config.js | Supabase address + public key. Blank = demo mode |
-| calc.js | All the sums (batch profit, money in/out, goat count) |
-| db.js | Talks to Supabase (or demo data on the phone) |
-| app.js | Screens: login, Bashir's recording screens, Aminu's dashboard |
-| sw.js, manifest.webmanifest, icon* | Makes it installable as a phone app |
-| illus/ | Brand illustrations (chicken, chick, goat, feed sack, sale tag, receipt, feather, egg) |
-| brand/ | The redrawn Grain-Graze logo files |
-| supabase/schema.sql | Database tables, permissions, receipt storage |
+`functions/staff/index.ts` lets an owner add logins and set passwords from the app's Staff tab. It uses the secret key that Supabase gives every function automatically (`SUPABASE_SERVICE_ROLE_KEY`); nothing to configure.
 
-## Going live (dashboard only, no terminal)
+Deploy (any one):
+- Supabase dashboard → Edge Functions → Deploy a new function → name it `staff` → paste `index.ts` → Deploy. Keep "Verify JWT" **on**.
+- Supabase CLI: `supabase functions deploy staff`.
+- Claude with the Supabase connector: "deploy the staff function".
 
-1. **Create the Supabase project.** supabase.com → New project → name `grain-graze`, region closest to Nigeria (e.g. eu-west / Frankfurt). Save the database password somewhere safe.
-2. **Create the tables.** Supabase → SQL Editor → New query → paste all of `supabase/schema.sql` → Run. It should say "Success".
-3. **Turn off public sign-up.** Authentication → Sign In / Providers → Email: keep enabled, turn **off** "Allow new users to sign up". Only Laive AI adds people.
-4. **Set the site address.** Authentication → URL Configuration → Site URL = the Vercel app address (e.g. `https://grain-graze.vercel.app`). Add the same under Redirect URLs. This makes "Forgot password" emails work.
-5. **Add the two logins.** Authentication → Users → Add user → Create new user (tick "Auto confirm"). One for Aminu, one for Bashir.
-6. **Give Aminu owner access.** SQL Editor, run (with the real emails):
-   ```sql
-   update public.profiles set role = 'owner',  full_name = 'Aminu'  where email = 'aminu@example.com';
-   update public.profiles set role = 'worker', full_name = 'Bashir' where email = 'bashir@example.com';
-   ```
-7. **Connect the app.** Supabase → Project Settings → API: copy the Project URL and the `anon` public key into `config.js`, then redeploy on Vercel.
-8. **Install on the phones.** Open the app link in Chrome on Bashir's Android phone → menu ⋮ → "Add to Home screen" (or tap "Install app" in the header). On iPhone: Safari → Share → "Add to Home Screen".
+## Auth settings to keep
 
-## Rules built in
+- Authentication → Sign In / Providers → Email: **Allow new users to sign up = OFF** (staff are added from the app).
+- Authentication → URL Configuration: Site URL `https://www.graingraze.org`; Redirect URLs `https://www.graingraze.org/**`, `https://graingraze.org/**`, `https://grain-graze.vercel.app/**`.
 
-- Bashir can record everything and change or delete **his own** entries for 24 hours. After that only Aminu can.
-- Aminu can record, change and delete anything. Every change and delete is kept in the Change history (All entries tab).
-- Batch ID is made automatically from the date bought: `W{week of month}-{MM}-{YYYY}` (days 1–7 = W1, 8–14 = W2 … 29–31 = W5). Only one batch per week.
-- Can't sell or record deaths of more chickens than are alive in that batch, or more goats than are on the farm.
-- Receipt photos are shrunk on the phone before upload (saves data) and stored privately; only signed-in users can view them.
+## Never
 
-## How the numbers are worked out
-
-- **Batch profit/loss** = chicken sales from that batch − (chicks bought × price each).
-- **Chickens alive** = bought − sold − died, across all batches.
-- **Goats now** = starting count + kids born + bought − died − sold.
-- **Monthly money in** = chicken sales + goat sales in that month.
-- **Monthly money out** = chicks bought + feed + medicine + light bulbs + electricity + other + goats bought in that month.
-- **Monthly profit/loss** = money in − money out. Counted on the day money moved.
-
-## Demo mode
-
-With `config.js` blank, the login screen offers "Open as Bashir" / "Open as Aminu" with sample data saved only on that phone. Use it to show Aminu the app before going live.
+- Put the secret / service_role key in `config.js` or anywhere in the app.
+- Delete rows by hand to "fix" numbers: change them in the app so the change history keeps a record.

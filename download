@@ -1,0 +1,6 @@
+# Files Vercel does not need to publish (they stay in GitHub).
+tests/
+supabase/
+docs/
+CLAUDE.md
+CHANGELOG.md
