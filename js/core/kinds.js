@@ -2,7 +2,7 @@
 // Each entry ("kind") describes one database table: its form fields, rules, and how a row is shown in lists.
 // To add a new kind of record, read docs/ARCHITECTURE.md → "Adding a new kind of record".
 import { batchCode, batchSummary, feedAnimal } from './calc.js';
-import { n, naira, count, fmtDate } from './format.js';
+import { n, naira, count, fmtDate, labelText } from './format.js';
 
 export const REASONS = ['Sickness', 'Heat', 'Cold', 'Attacked by animal', 'Crushed / injured', 'Unknown', 'Other'];
 export const MISC_CATS = { medicine: 'Medicine', light_bulbs: 'Light bulbs', electricity: 'Electricity', other: 'Other' };
@@ -179,7 +179,7 @@ export function prepareRow(kind, values, old, farm, today) {
   const k = KINDS[kind], v = { ...values };
   for (const f of visibleFields(kind, v)) {
     if (f.key.startsWith('_') || f.type === 'photo') continue;
-    const label = String(labelOf(f, v)).replace(/\?$/, '');
+    const label = labelText(labelOf(f, v));
     const empty = v[f.key] === '' || v[f.key] === null || v[f.key] === undefined;
     if ((f.req || (f.reqIf && f.reqIf(v))) && empty) return { error: `Please fill in: ${label}` };
     if (empty) continue;
