@@ -1,6 +1,7 @@
 // All the farm sums in one place. Pure functions: no DOM, no database. Covered by tests/unit/calc.test.js.
 //
-// Periods: "" = all time, "YYYY-MM" = a month, "W:YYYY-MM-DD" = the week (Monday to Sunday) starting that Monday.
+// Periods: "" = all time, "YYYY-MM" = a month, "W:YYYY-MM-DD" = the week (Monday to Sunday) starting that Monday,
+//          "R:YYYY-MM-DD:YYYY-MM-DD" = any date range, both days included (used by the Excel export).
 // Money is counted on the day it moved (cash view).
 
 const n = (v) => Number(v) || 0;
@@ -20,9 +21,11 @@ export function addDays(dateStr, days) {
   const [y, m, d] = String(dateStr).split('-').map(Number);
   return ymdUTC(new Date(Date.UTC(y, m - 1, d + days)));
 }
+export const rangePeriod = (from, to) => `R:${from || '0000-01-01'}:${to || '9999-12-31'}`;
 export function inPeriod(d, p) {
   if (!p) return true;
   if (p.startsWith('W:')) return !!d && mondayOf(d) === p.slice(2);
+  if (p.startsWith('R:')) { const [, from, to] = p.split(':'); return !!d && d >= from && d <= to; }
   return monthKey(d) === p;
 }
 
@@ -44,21 +47,65 @@ export function batchCode(dateStr) {
   return `W${Math.ceil(d / 7)}-${pad(mo)}-${y}`;
 }
 
-export function batchSummary(batch, sales, deaths) {
+/**
+ * One chicken batch. Profit = sales − chicks − chicken feed and chicken spending linked to this batch
+ * (feed/misc rows with batch_id = this batch). Pass feed/misc to include them; older callers can leave them out.
+ */
+export function batchSummary(batch, sales, deaths, feed = [], misc = []) {
   const mine = (x) => x.batch_id === batch.id;
   const sold = sumWhere(sales, { keep: mine });
   const died = sumWhere(deaths, { keep: mine });
   const salesMoney = sumWhere(sales, { keep: mine, value: qtyTimesPrice });
+  const feedBags = sumWhere(feed, { keep: mine, value: (x) => n(x.bags) });
+  const feedCost = sumWhere(feed, { keep: mine, value: (x) => n(x.bags) * n(x.price_per_bag) });
+  const otherCost = sumWhere(misc, { keep: mine, value: (x) => n(x.amount) });
   const bought = n(batch.qty), cost = bought * n(batch.price_each), alive = bought - sold - died;
   return {
     id: batch.id, code: batch.batch_code, bought_on: batch.bought_on,
     bought, price_each: n(batch.price_each), cost,
     sold, died, alive, salesMoney,
+    feedBags, feedCost, otherCost,
     avgSalePrice: sold ? salesMoney / sold : 0,
-    profit: salesMoney - cost, // sales minus what the chicks cost
+    profit: salesMoney - cost - feedCost - otherCost,
     deathRate: bought ? died / bought : 0,
     active: alive > 0,
   };
+}
+
+/** Chickens alive in a batch after each day something happened: [{ date, alive }], starting on the day bought. */
+export function aliveSeries(batch, sales, deaths) {
+  const change = {};
+  const add = (d, v) => { if (d) change[d] = (change[d] || 0) + v; };
+  add(batch.bought_on, n(batch.qty));
+  for (const s of sales || []) if (s.batch_id === batch.id) add(s.sold_on, -n(s.qty));
+  for (const d of deaths || []) if (d.batch_id === batch.id) add(d.died_on, -n(d.qty));
+  let alive = 0;
+  return Object.keys(change).sort().map((date) => ({ date, alive: (alive += change[date]) }));
+}
+
+const ADDS = ['starting_count', 'birth', 'bought'], REMOVES = ['death', 'sold'];
+/** Has this goat entry got a male/female split? Entries made before v2.1 have none ("Not recorded"). */
+export const hasGender = (r) => r.males !== null && r.males !== undefined && r.females !== null && r.females !== undefined;
+/** Male / female / not-recorded numbers for one entry. */
+export const genderOf = (r) => (hasGender(r) ? { m: n(r.males), f: n(r.females), u: 0 } : { m: 0, f: 0, u: n(r.qty) });
+
+/**
+ * Goats alive now split by gender (all time). Goats with no gender recorded stay "not recorded".
+ * If more males (or females) left than were recorded arriving, the extra came out of the not-recorded goats.
+ * `except` = an entry id to leave out (used when an entry is being changed).
+ */
+export function goatGenders(records, except = null) {
+  let m = 0, f = 0, u = 0;
+  for (const r of records || []) {
+    if (r.id && r.id === except) continue;
+    const sign = ADDS.includes(r.record_type) ? 1 : REMOVES.includes(r.record_type) ? -1 : 0;
+    const g = genderOf(r);
+    m += sign * g.m; f += sign * g.f; u += sign * g.u;
+  }
+  if (m < 0) { u += m; m = 0; }
+  if (f < 0) { u += f; f = 0; }
+  if (u < 0) u = 0;
+  return { males: m, females: f, unknown: u, now: m + f + u };
 }
 
 /** Goats now = starting count + born + bought − died − sold (all time). The rest are for period p. */
@@ -66,10 +113,18 @@ export function goatSummary(records, p) {
   const ofType = (t) => (r) => r.record_type === t;
   const qty = (t, period) => sumWhere(records, { dateKey: 'record_on', p: period, keep: ofType(t) });
   const money = (t) => sumWhere(records, { dateKey: 'record_on', p, keep: ofType(t), value: qtyTimesPrice });
+  const split = (t) => ({
+    m: sumWhere(records, { dateKey: 'record_on', p, keep: ofType(t), value: (r) => genderOf(r).m }),
+    f: sumWhere(records, { dateKey: 'record_on', p, keep: ofType(t), value: (r) => genderOf(r).f }),
+    u: sumWhere(records, { dateKey: 'record_on', p, keep: ofType(t), value: (r) => genderOf(r).u }),
+  });
+  const g = goatGenders(records);
   return {
     now: qty('starting_count', '') + qty('birth', '') + qty('bought', '') - qty('death', '') - qty('sold', ''),
+    males: g.males, females: g.females, unknown: g.unknown,
     mothers: sumWhere(records, { dateKey: 'record_on', p, keep: ofType('birth'), value: (r) => n(r.mothers) }),
     born: qty('birth', p), died: qty('death', p), bought: qty('bought', p), sold: qty('sold', p),
+    bornBy: split('birth'), diedBy: split('death'), boughtBy: split('bought'), soldBy: split('sold'),
     boughtMoney: money('bought'), soldMoney: money('sold'),
   };
 }

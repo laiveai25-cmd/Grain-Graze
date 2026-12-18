@@ -67,3 +67,35 @@ test('period lists', () => {
   assert.deepEqual(C.lastMonths('2026-02', 3), ['2025-12', '2026-01', '2026-02']);
   assert.deepEqual(C.lastWeeks('2026-12-07', 2), ['W:2026-11-30', 'W:2026-12-07']);
 });
+
+test('date ranges include both days', () => {
+  const p = C.rangePeriod('2026-12-01', '2026-12-05');
+  assert.ok(C.inPeriod('2026-12-01', p)); assert.ok(C.inPeriod('2026-12-05', p)); assert.ok(!C.inPeriod('2026-12-06', p));
+  assert.ok(C.inPeriod('2020-01-01', C.rangePeriod('', '2026-12-05')));
+});
+
+test('batch profit includes feed and spending linked to it', () => {
+  const s = C.batchSummary(data.batches[0], data.sales, data.deaths,
+    [{ batch_id: 'b1', bags: 2, price_per_bag: 20000 }, { batch_id: 'other', bags: 9, price_per_bag: 1 }],
+    [{ batch_id: 'b1', amount: 5000 }]);
+  assert.equal(s.feedBags, 2); assert.equal(s.feedCost, 40000); assert.equal(s.otherCost, 5000);
+  assert.equal(s.profit, 200001 - 90000 - 40000 - 5000);
+  assert.equal(C.batchSummary(data.batches[0], data.sales, data.deaths).profit, 110001, 'without feed/misc: sales minus chicks');
+});
+
+test('chickens alive over time', () => {
+  assert.deepEqual(C.aliveSeries(data.batches[0], data.sales, data.deaths), [
+    { date: '2026-11-30', alive: -1 }, { date: '2026-12-01', alive: 99 }, { date: '2026-12-02', alive: 94 }, { date: '2026-12-05', alive: 54 }]);
+});
+
+test('goats by gender: unknowns stay unknown, period splits', () => {
+  const recs = [
+    { id: 'a', record_type: 'starting_count', record_on: '2026-11-01', qty: 10 },
+    { id: 'b', record_type: 'birth', record_on: '2026-12-02', qty: 3, males: 1, females: 2, mothers: 2 },
+    { id: 'c', record_type: 'sold', record_on: '2026-12-09', qty: 2, males: 2, females: 0, price_each: 1 },
+  ];
+  assert.deepEqual(C.goatGenders(recs), { males: 0, females: 2, unknown: 9, now: 11 }, '1 male born, 2 sold: the extra male came from the not-recorded goats');
+  const g = C.goatSummary(recs, '2026-12');
+  assert.deepEqual(g.bornBy, { m: 1, f: 2, u: 0 }); assert.deepEqual(g.soldBy, { m: 2, f: 0, u: 0 });
+  assert.equal(g.now, 11); assert.equal(g.unknown, 9);
+});

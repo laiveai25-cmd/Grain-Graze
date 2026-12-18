@@ -3,7 +3,7 @@ import { S } from '../state.js';
 import { repo } from '../data/repo.js';
 import { KINDS, ANIMAL_LABEL, animalOf } from '../core/kinds.js';
 import { isOwner } from '../core/rules.js';
-import { esc, naira, fmtDate, fmtWhen, plArrow } from '../core/format.js';
+import { esc, naira, count, fmtDate, fmtWhen, plArrow } from '../core/format.js';
 
 export const TAGLINE = 'Healthy birds. Happy goats. Honest prices.';
 export const LOGO_ALT = 'Grain-Graze Agricultural &amp; Consultancy LTD';
@@ -42,6 +42,11 @@ export function syncBar() {
 /** Phones are too narrow for the Password button in the header, so live mode repeats it at the bottom. */
 export const accountFooter = () => (repo.mode === 'live'
   ? `<p class="acct-foot">Signed in as <b>${esc(S.profile.full_name || S.profile.email)}</b> · <button class="link" data-act="changepw">Change password</button></p>` : '');
+
+/** "1 male · 2 female" (+ "· 3 not recorded" for goats from before gender was asked). */
+export const genderLine = (g) => `${count(g.males)} male · ${count(g.females)} female${g.unknown ? ` · ${count(g.unknown)} not recorded` : ''}`;
+/** "1 male, 2 female" for a period figure ({ m, f, u }). */
+export const splitText = (s) => [s.m && `${count(s.m)} male`, s.f && `${count(s.f)} female`, s.u && `${count(s.u)} not recorded`].filter(Boolean).join(', ');
 
 export const batchBadge = (active) => (active ? '<span class="badge">Active</span>' : '<span class="badge off">Finished</span>');
 export const plCell = (v) => `<span class="${v >= 0 ? 'pos-t' : 'neg-t'}">${plArrow(v)} ${naira(Math.abs(v))}</span>`;

@@ -4,6 +4,12 @@ Why things are the way they are. Newest first. Add an entry whenever a choice co
 
 | Date | Decision | Why | Alternatives turned down |
 |---|---|---|---|
+| 2026-12-16 | Goat gender recorded as **two counts (male, female)** per entry, both required | One entry often covers several goats (a litter, a sale); Aminu chose this | One gender per entry; gender only for single goats |
+| 2026-12-16 | Older goat entries stay **"not recorded"** and count as either gender in checks | No guessing; owners can fix entries one by one | Force a recount; block until fixed |
+| 2026-12-16 | Feed/spending **linked to a batch by choice** ("For which batch?", optional) | Batch profit with real costs, no guessing | Share feed across live batches by date (an estimate); keep batch profit = sales − chicks |
+| 2026-12-16 | Excel file **built by hand** (ZIP + XML in `js/core/xlsx.js`) | The no-libraries rule; Excel needs nothing more than stored ZIP + inline strings | A spreadsheet library; CSV files (no formatting, several files) |
+| 2026-12-16 | Export is built **on the phone** from the records already loaded | Works offline; no server code to maintain | A server-side export function |
+| 2026-12-16 | Receipt links in the export last **7 days** | Long enough to use the file, short enough that a forwarded file stops exposing photos | Permanent public links (the bucket must stay private) |
 | 2026-12-11 | Owners add staff with a **first password they hand over**, not an email invite | Supabase's built-in email sender has a low hourly limit and may not reach staff inboxes; workers may not use email. A password can be read out over the phone | Email invites (needs a custom email sender); self sign-up with approval (strangers could create logins) |
 | 2026-12-11 | New logins made outside the app start with **no access** | Stops a login created by mistake (or by sign-up, if ever turned on) from seeing farm records | Default to worker (v1 behaviour) |
 | 2026-12-11 | Role/access for staff-made logins comes from **app_metadata**, not user_metadata | Only the secret key can set app_metadata; a person signing up could set their own user_metadata to "owner" | Trust user_metadata |

@@ -5,8 +5,10 @@ import { moneySummary, animalSplit, goatSummary, sumWhere, inPeriod, lastMonths,
 import { KINDS, KIND_BY_TABLE, ANIMAL_LABEL, allEntries, dateKeys } from '../core/kinds.js';
 import { esc, naira, count, fmtDate, fmtWhen, fmtWeek, fmtMonth, fmtPeriod, plWord, todayStr, thisMonth, thisWeek } from '../core/format.js';
 import { app, $, closeSheet } from '../ui/dom.js';
-import { header, entryList, plCell, batchBadge, kpi, who, ILLUS, accountFooter } from '../ui/parts.js';
+import { header, entryList, plCell, batchBadge, kpi, who, ILLUS, accountFooter, genderLine, splitText } from '../ui/parts.js';
 import { trendChart, bindChartTips } from '../ui/chart.js';
+import { batchReport, batchOptions } from '../ui/batch.js';
+import { exportButton } from '../ui/export.js';
 import { renderStaff } from './staff.js';
 import { on, onChange } from '../ui/actions.js';
 
@@ -77,12 +79,13 @@ function overview() {
   const spendRows = Object.entries(money.spend).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).map(([k, v]) => `
     <div class="hbar"><div class="hbar-l"><span>${SPEND_LABELS[k]}${bags[k] ? ` <small>(${count(bags[k])} bags)</small>` : ''}</span><b>${naira(v)}</b></div><div class="hbar-t"><i class="${SPEND_ANIMAL[k] ? 'h-' + SPEND_ANIMAL[k] : ''}" style="width:${(v / maxSpend) * 100}%"></i></div></div>`).join('');
   return `${pageHead('At a glance')}
+    <div class="page-tools">${exportButton()}</div>
     <div class="kpis">
       ${kpi('Money in', naira(money.moneyIn), `Chickens ${naira(money.chickSales)} · Goats ${naira(money.goatSales)}`)}
       ${kpi('Money out', naira(money.moneyOut), 'Chicks, feed, goats and other spending')}
       ${plKpi('', money.profit, 'Money in minus money out')}
       ${kpi('Chickens alive now', count(S.farm.chickensAlive()), `${S.farm.activeBatches().length} active batch(es)`, 'a-chickens')}
-      ${kpi('Goats now', count(S.farm.goatsNow()), `${g.born} kids born · ${g.died} died`, 'a-goats')}
+      ${kpi('Goats alive now', count(S.farm.goatsNow()), `${genderLine(g)}<br>${g.born} kids born · ${g.died} died`, 'a-goats')}
     </div>
     <section class="card"><h3>Chickens vs goats</h3>${animalCards(split)}</section>
     <div class="two">
@@ -94,25 +97,37 @@ function overview() {
 }
 
 function batchTable() {
-  const sums = S.farm.summaries();
-  if (!sums.length) return '<p class="muted">No batches yet.</p>';
-  const sorted = [...sums].sort((a, b) => (b.active - a.active) || String(b.bought_on).localeCompare(String(a.bought_on)));
+  const sorted = batchOptions();
+  if (!sorted.length) return '<p class="muted">No batches yet.</p>';
   const cards = `<div class="bcards">${sorted.map((s) => `<div class="bcard" data-act="batch" data-id="${esc(s.id)}">
     <div class="bc-h"><b>${esc(s.code)}</b>${batchBadge(s.active)}</div>
     <small class="muted">Bought ${fmtDate(s.bought_on)}</small>
     <div class="bc-g"><div><span>Bought</span><b>${count(s.bought)}</b></div><div><span>Sold</span><b>${count(s.sold)}</b></div><div><span>Died</span><b>${count(s.died)}</b></div><div><span>Alive</span><b>${count(s.alive)}</b></div></div>
-    <div class="bc-m"><span>Chicks cost ${naira(s.cost)} · Sales ${naira(s.salesMoney)}</span>${plCell(s.profit)}</div></div>`).join('')}</div>`;
-  return cards + `<div class="tscroll"><table class="tbl"><thead><tr><th>Batch</th><th>Bought</th><th>Sold</th><th>Died</th><th>Alive</th><th>Paid for chicks</th><th>Sales</th><th>Profit / loss*</th></tr></thead><tbody>
+    <div class="bc-m"><span>Chicks ${naira(s.cost)} · Feed &amp; other ${naira(s.feedCost + s.otherCost)} · Sales ${naira(s.salesMoney)}</span>${plCell(s.profit)}</div></div>`).join('')}</div>`;
+  return cards + `<div class="tscroll"><table class="tbl"><thead><tr><th>Batch</th><th>Bought</th><th>Sold</th><th>Died</th><th>Alive</th><th>Paid for chicks</th><th>Feed &amp; other</th><th>Sales</th><th>Profit / loss*</th></tr></thead><tbody>
     ${sorted.map((s) => `<tr data-act="batch" data-id="${esc(s.id)}"><td><b>${esc(s.code)}</b><br><small class="muted">${fmtDate(s.bought_on)} · ${batchBadge(s.active)}</small></td>
       <td>${count(s.bought)}</td><td>${count(s.sold)}</td><td>${count(s.died)}${s.died ? ` <small class="muted">(${(s.deathRate * 100).toFixed(1)}%)</small>` : ''}</td><td><b>${count(s.alive)}</b></td>
-      <td>${naira(s.cost)}</td><td>${naira(s.salesMoney)}</td><td>${plCell(s.profit)}</td></tr>`).join('')}
-    </tbody></table></div><p class="note">* Batch profit/loss = chicken sales minus what the chicks cost. Feed and other spending are counted in the monthly totals above. Tap a batch for details.</p>`;
+      <td>${naira(s.cost)}</td><td>${naira(s.feedCost + s.otherCost)}</td><td>${naira(s.salesMoney)}</td><td>${plCell(s.profit)}</td></tr>`).join('')}
+    </tbody></table></div><p class="note">* Batch profit/loss = chicken sales minus the chicks, and minus chicken feed and spending linked to that batch (“For which batch?”). Feed and spending not linked to a batch are counted in the farm totals above only. Tap a batch for details.</p>`;
+}
+
+/** "Track a batch": pick any batch and see its whole life. */
+function trackBatch() {
+  const opts = batchOptions();
+  if (!opts.length) return '';
+  if (!opts.some((o) => o.id === S.trackBatch)) S.trackBatch = opts[0].id;
+  return `<section class="card track"><div class="track-h"><h3>Track a batch</h3>
+      <select data-act="trackbatch" aria-label="Choose a batch">${opts.map((o) => `<option value="${esc(o.id)}" ${o.id === S.trackBatch ? 'selected' : ''}>${esc(o.code)} · ${o.active ? `${count(o.alive)} alive` : 'finished'}</option>`).join('')}</select></div>
+    <p class="note">The whole life of the batch, whatever period is chosen above.</p>
+    ${batchReport(S.trackBatch)}</section>`;
 }
 
 // ---- Chickens / Goats / Spending
 function chickens() {
   const p = S.period, d = S.farm.data, money = moneySummary(S.farm.bundle(), p), split = animalSplit(S.farm.bundle(), p).chickens;
   return `${pageHead('Chickens')}
+    ${trackBatch()}
+    <h2 class="sec">Chickens in this period</h2>
     <div class="kpis">
       ${kpi('Chickens alive now', count(S.farm.chickensAlive()), '', 'a-chickens')}
       ${kpi('Sold', count(sumWhere(d.chicken_sales, { dateKey: 'sold_on', p })), naira(money.chickSales))}
@@ -128,11 +143,11 @@ function goats() {
   const list = allEntries(S.farm).filter((e) => e.kind === 'goat' && inPeriod(e.date, p));
   return `${pageHead('Goats')}
     <div class="kpis">
-      ${kpi('Goats now', count(g.now), '', 'a-goats')}
-      ${kpi('Gave birth', count(g.mothers), `${count(g.born)} kids born`)}
-      ${kpi('Died', count(g.died))}
-      ${kpi('Bought', count(g.bought), naira(g.boughtMoney))}
-      ${kpi('Sold', count(g.sold), naira(g.soldMoney))}
+      ${kpi('Goats alive now', count(g.now), genderLine(g), 'a-goats')}
+      ${kpi('Gave birth', count(g.mothers), `${count(g.born)} kids born${g.born ? ` (${splitText(g.bornBy)})` : ''}`)}
+      ${kpi('Died', count(g.died), splitText(g.diedBy))}
+      ${kpi('Bought', count(g.bought), `${naira(g.boughtMoney)}${g.bought ? ` · ${splitText(g.boughtBy)}` : ''}`)}
+      ${kpi('Sold', count(g.sold), `${naira(g.soldMoney)}${g.sold ? ` · ${splitText(g.soldBy)}` : ''}`)}
       ${kpi('Goat feed bought', `${count(money.goatFeedBags)} bags`, naira(money.spend.goat_feed))}
       ${kpi('Medicine and other', naira(split.misc))}
       ${plKpi(' on goats', split.profit, 'Sales minus goats bought, goat feed and medicine')}
@@ -161,6 +176,7 @@ function entries() {
   if (f.who) list = list.filter((e) => e.row.created_by === f.who);
   if (f.kind) list = list.filter((e) => e.kind === f.kind);
   return `${pageHead('All entries', 'Everything recorded')}
+    <div class="page-tools">${exportButton()}</div>
     <div class="filters">
       <select data-act="fwho" aria-label="Recorded by"><option value="">Everyone</option>${Object.values(S.people).map((p) => `<option value="${esc(p.id)}" ${f.who === p.id ? 'selected' : ''}>${esc(p.full_name || p.email)}</option>`).join('')}</select>
       <select data-act="fkind" aria-label="Type"><option value="">All types</option>${Object.entries(KINDS).map(([k, v]) => `<option value="${k}" ${f.kind === k ? 'selected' : ''}>${esc(v.btn)}</option>`).join('')}</select>
@@ -190,5 +206,6 @@ async function loadChangeLog() {
 on('tab', (el) => { closeSheet(); S.tab = el.dataset.tab; render(); window.scrollTo(0, 0); });
 on('pmode', (el) => { const m = el.dataset.mode; S.period = m === 'all' ? '' : m === 'week' ? thisWeek() : thisMonth(); render(); });
 onChange('period', (el) => { S.period = el.value; render(); });
+onChange('trackbatch', (el) => { S.trackBatch = el.value; render(); });
 onChange('fwho', (el) => { S.entryFilter.who = el.value; render(); });
 onChange('fkind', (el) => { S.entryFilter.kind = el.value; render(); });

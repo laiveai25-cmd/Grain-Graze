@@ -69,7 +69,7 @@ def save_form(pg, again=False):
 def live_tests(p, base):
     global MOCK
     browser = p.chromium.launch(executable_path=CHROME, args=['--no-sandbox']) if CHROME else p.chromium.launch()
-    ctx = browser.new_context(viewport={'width': 390, 'height': 844})
+    ctx = browser.new_context(viewport={'width': 390, 'height': 844}, accept_downloads=True)
     pg = ctx.new_page(); errors = []
     pg.on('pageerror', lambda e: errors.append(str(e)))
     pg.goto(base); pg.wait_for_selector('#loginForm')
@@ -90,6 +90,29 @@ def live_tests(p, base):
     check('live: save & record another reopens the form with the batch kept', pg.is_visible('#entryForm') and pg.input_value('select[name=batch_id]') != '')
     pg.click('[data-act=close]')
 
+    # goats with gender
+    pg.click('.grid [data-kind=goat]'); pg.click('label.choice:has-text("Starting count")')
+    pg.click('#entryForm [type=submit]:not([data-again])'); pg.wait_for_timeout(300)
+    check('goats: gender is required', 'Please fill in: Male goats on the farm now' in pg.inner_text('.form-err'))
+    pg.click('[data-step="1"][data-for=males]'); pg.click('[data-step="1"][data-for=males]')
+    pg.fill('input[name=females]', '5'); pg.dispatch_event('input[name=females]', 'input')
+    check('goats: total shown while typing', 'Total: 7 goats' in pg.inner_text('#entryForm'))
+    save_form(pg)
+    g = mock('/__state')['db']['goat_records']
+    check('goats: saved with males, females and total', len(g) == 1 and (g[0]['males'], g[0]['females'], g[0]['qty']) == (2, 5, 7), json.dumps(g))
+    pg.click('.grid [data-kind=goat]'); pg.click('label.choice:has-text("Goats sold")'); pg.fill('input[name=males]', '3'); pg.fill('input[name=females]', '0'); pg.fill('input[name=price_each]', '60000')
+    pg.click('#entryForm [type=submit]:not([data-again])'); pg.wait_for_timeout(300)
+    check('goats: cannot sell more males than recorded', 'Only 2 male and 5 female' in pg.inner_text('.form-err'))
+    pg.click('[data-act=close]')
+    check('goats: home shows "Goats alive now" by gender', '2 male · 5 female' in pg.inner_text('.stat.a-goats'))
+
+    # chicken feed linked to the batch
+    pg.click('.grid [data-kind=feed]'); pg.click('label.choice:has-text("Chicken feed")'); pg.wait_for_timeout(200)
+    check('feed: batch choice shown for chicken feed', pg.is_visible('select[name=batch_id]'))
+    pg.select_option('select[name=batch_id]', index=1); pg.fill('input[name=bags]', '2'); pg.fill('input[name=price_per_bag]', '20000'); save_form(pg)
+    f = mock('/__state')['db']['feed_purchases']
+    check('feed: linked to the batch', len(f) == 1 and f[0]['batch_id'] == st['db']['chicken_batches'][0]['id'], json.dumps(f))
+
     # ---- offline: save feed with a photo
     ctx.set_offline(True); pg.wait_for_timeout(300)
     check('offline: banner says no signal', 'No signal' in pg.inner_text('#syncbar'))
@@ -99,7 +122,7 @@ def live_tests(p, base):
     msg = pg.locator('.toast').last.inner_text()
     check('offline: saved on the phone', 'Saved on this phone' in msg, msg)
     check('offline: entry shows "Waiting to send"', pg.is_visible('.entries >> text=Waiting to send'))
-    check('offline: nothing reached the server yet', len(mock('/__state')['db']['feed_purchases']) == 0)
+    check('offline: nothing reached the server yet', len(mock('/__state')['db']['feed_purchases']) == 1)
 
     # change the unsent entry while still offline
     pg.click('li[data-table=feed_purchases] >> nth=0'); pg.click('[data-act=edit]'); pg.fill('input[name=bags]', '4'); save_form(pg)
@@ -121,7 +144,7 @@ def live_tests(p, base):
     # ---- back online: everything sends by itself
     ctx.set_offline(False); pg.evaluate("window.dispatchEvent(new Event('online'))")
     pg.wait_for_timeout(3000)
-    st = mock('/__state'); feed = st['db']['feed_purchases']
+    st = mock('/__state'); feed = [x for x in st['db']['feed_purchases'] if x['feed_type'] == 'goat_feed']
     check('online again: waiting entry sent automatically', len(feed) == 1 and feed[0]['bags'] == 4, json.dumps(feed))
     check('online again: photo uploaded and linked', len(feed) == 1 and feed[0].get('receipt_path') in st['files'], json.dumps(feed))
     check('online again: clashing batch shows "Not sent"', pg.is_visible('.entries >> text=Not sent'))
@@ -149,6 +172,31 @@ def live_tests(p, base):
     # ---- owner: staff tab
     sign_in(pg, 'aminu@test', 'password1')
     check('owner: dashboard shows', pg.is_visible('text=At a glance'))
+    check('owner: card says "Goats alive now"', pg.is_visible('.kpi:has-text("Goats alive now")'))
+
+    # batch tracking
+    pg.click('.bottom [data-tab=chickens]'); pg.wait_for_selector('text=Track a batch')
+    rep = pg.inner_text('.track')
+    check('batch tracking: counts, linked feed, chart and timeline', all(x in rep for x in ['Bought', 'Alive', '2 bags linked', 'Chickens alive', 'Timeline', 'Chickens sold']), rep[:400])
+    check('batch tracking: profit includes linked feed', '₦0' not in pg.inner_text('.track .kpi:has-text("Feed")'))
+
+    # Excel export
+    pg.click('.bottom [data-tab=entries]'); pg.click('[data-act=export]'); pg.click('#exportForm .qchip:has-text("All time")')
+    with pg.expect_download() as dl:
+        pg.click('#exportForm [type=submit]')
+    path = os.path.join(tempfile.mkdtemp(), 'x.xlsx'); dl.value.save_as(path)
+    check('export: file name has the dates', dl.value.suggested_filename.startswith('Grain-Graze records start to '), dl.value.suggested_filename)
+    try:
+        import openpyxl
+        wb = openpyxl.load_workbook(path)
+        check('export: opens in a spreadsheet program, all sheets', wb.sheetnames == ['Summary', 'Bought chicks', 'Sold chickens', 'Chickens died', 'Feed bought', 'Other spending', 'Goats', 'Change history'], wb.sheetnames)
+        gs = wb['Goats']; hdr = [c.value for c in gs[1]]
+        check('export: goats have Male and Female columns', gs.cell(2, hdr.index('Male') + 1).value == 2 and gs.cell(2, hdr.index('Female') + 1).value == 5)
+        fs = wb['Feed bought']; fh = [c.value for c in fs[1]]
+        links = [fs.cell(r, fh.index('Receipt / photo') + 1).hyperlink for r in range(2, fs.max_row + 1)]
+        check('export: receipt photo link included', any(l and '/storage/v1/object/sign/receipts/' in l.target for l in links))
+    except ImportError:
+        check('export: downloaded (openpyxl not installed, contents not checked)', os.path.getsize(path) > 1000)
     pg.click('.bottom [data-tab=staff]'); pg.wait_for_selector('text=Add a worker')
     check('owner: staff list shows both people', pg.is_visible('.staff >> text=Bashir') and pg.is_visible('.staff >> text=Aminu'))
     pg.click('[data-act=staffadd]'); pg.fill('#staffForm input[name=full_name]', 'Musa'); pg.fill('#staffForm input[name=email]', 'musa@test.ng')
@@ -177,10 +225,11 @@ def demo_tests(p, base):
         pg.click(f'.side [data-tab={tab}]'); pg.wait_for_timeout(200)
     check('demo: every owner tab opens', not errors, errors)
     pg.click('[data-act=switchview]'); pg.wait_for_selector('text=What do you want to record?')
-    pg.click('.grid [data-kind=goat]'); pg.click('label.choice:has-text("Goats sold")'); pg.fill('input[name=qty]', '1'); pg.fill('input[name=price_each]', '70000'); save_form(pg)
+    pg.click('.grid [data-kind=goat]'); pg.click('label.choice:has-text("Goats sold")'); pg.fill('input[name=males]', '1'); pg.fill('input[name=females]', '0'); pg.fill('input[name=price_each]', '70000'); save_form(pg)
     pg.click('.grid [data-kind=goat]'); pg.click('label.choice:has-text("Goats sold")')
     check('demo: last goat-sale price remembered', pg.input_value('input[name=price_each]') == '70,000', pg.input_value('input[name=price_each]'))
     pg.click('[data-act=close]')
+    check('demo: worker home says "Goats alive now" with genders', 'Goats alive now' in pg.inner_text('.stat.a-goats') and 'male' in pg.inner_text('.stat.a-goats'))
     check('demo: no script errors', not errors, errors)
     browser.close()
 

@@ -1,4 +1,5 @@
 // Start-up: decide which screen to show, keep records fresh, send offline entries when signal returns.
+window.__ggStarted = true; // index.html shows "The app could not start" if this never runs
 import { S, setHooks, render } from './state.js';
 import { repo, backend } from './data/repo.js';
 import { makeFarm } from './core/farm.js';

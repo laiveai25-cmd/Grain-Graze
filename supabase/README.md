@@ -1,6 +1,6 @@
 # Database (Supabase)
 
-Project: **Grain-Graze Free** (LaiveAI org). Everything the database needs is in this folder.
+Project: **Grain-Graze Pro** (renamed from "Grain-Graze Free"; LaiveAI org). Everything the database needs is in this folder.
 
 ## Migrations
 
@@ -9,7 +9,10 @@ Run in number order. Each file is safe to re-run. **Never edit a file that has b
 | File | What | Applied to live |
 |---|---|---|
 | `migrations/0001_baseline.sql` | Tables, rules, triggers, receipt storage as of app v1 (2026-12-10) | yes (as the old schema.sql) |
-| `migrations/0002_v2_hardening_staff.sql` | Access flag + staff management, server-set who/when, one change-log trigger, tighter grants, faster policies, indexes | see CHANGELOG.md |
+| `migrations/0002_v2_hardening_staff.sql` | Access flag + staff management, server-set who/when, one change-log trigger, tighter grants, faster policies, indexes | via the paste file below |
+| `migrations/0003_goat_gender_batch_costs.sql` | Goat males/females; feed and chicken spending linked to a batch | via the paste file below |
+
+**Paste-in files** (`paste/`): one file per app release that bundles the migrations it needs, safe to re-run, ending with a yes/no check table. `paste/2026-12-16_v2.1_database_update.sql` = 0002 + 0003. Update the table above to "yes (date)" once it has been run on live.
 
 **New project from zero:** SQL Editor → run `0001`, then `0002`, … in order. Then deploy the Edge Function (below).
 

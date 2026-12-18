@@ -115,4 +115,38 @@ exception when insufficient_privilege then raise notice 'ok: signed-out visitors
 end $$;
 reset role;
 
+-- 0003: goat gender must add up; older entries may have none
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+insert into public.goat_records (record_on, record_type, qty) values ('2026-12-01', 'starting_count', 4);
+insert into public.goat_records (record_on, record_type, qty, males, females, mothers) values ('2026-12-02', 'birth', 3, 1, 2, 2);
+do $$ begin
+  insert into public.goat_records (record_on, record_type, qty, males, females) values ('2026-12-03', 'sold', 3, 1, 1);
+  raise exception 'FAILED: gender not adding up was accepted';
+exception when check_violation then raise notice 'ok: male + female must equal the total';
+end $$;
+do $$ begin
+  insert into public.goat_records (record_on, record_type, qty, males) values ('2026-12-03', 'sold', 1, 1);
+  raise exception 'FAILED: only one gender given was accepted';
+exception when check_violation then raise notice 'ok: both genders or neither';
+end $$;
+-- 0003: feed/spending linked to a batch
+insert into public.feed_purchases (bought_on, bags, price_per_bag, feed_type, batch_id) values ('2026-12-02', 2, 100, 'chicken_feed', '10000000-0000-0000-0000-000000000001');
+do $$ begin
+  insert into public.feed_purchases (bought_on, bags, price_per_bag, feed_type, batch_id) values ('2026-12-02', 2, 100, 'goat_feed', '10000000-0000-0000-0000-000000000001');
+  raise exception 'FAILED: goat feed linked to a chicken batch';
+exception when check_violation then raise notice 'ok: only chicken feed can be linked to a batch';
+end $$;
+do $$ begin
+  insert into public.misc_expenses (spent_on, category, for_animal, amount, batch_id) values ('2026-12-02', 'medicine', 'goats', 100, '10000000-0000-0000-0000-000000000001');
+  raise exception 'FAILED: goat spending linked to a chicken batch';
+exception when check_violation then raise notice 'ok: only chicken spending can be linked to a batch';
+end $$;
+reset role;
+do $$ begin
+  delete from public.chicken_batches where id = '10000000-0000-0000-0000-000000000001';
+  raise exception 'FAILED: batch with linked feed deleted';
+exception when foreign_key_violation then raise notice 'ok: a batch with linked feed cannot be deleted';
+end $$;
+select pg_temp.check((select count(*) = 1 from public.feed_purchases where batch_id is not null), 'feed linked to its batch');
+
 select 'ALL DATABASE CHECKS PASSED' as result;

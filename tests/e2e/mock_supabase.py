@@ -133,6 +133,8 @@ class H(BaseHTTPRequestHandler):
             if m:
                 return self.rest(m.group(1), method, q, data, me, email)
             # ---- storage
+            if p == '/storage/v1/object/sign/receipts':  # many links at once
+                return self.send(200, [{'path': x, 'signedURL': f'/object/sign/receipts/{x}?token=t', 'error': None} for x in data['paths']])
             m = re.match(r'^/storage/v1/object/sign/receipts/(.+)$', p)
             if m:
                 return self.send(200, {'signedURL': f'/object/sign/receipts/{m.group(1)}?token=t'})
@@ -195,7 +197,7 @@ class H(BaseHTTPRequestHandler):
                 return self.send(409, {'code': '23505', 'message': f'duplicate key value violates unique constraint "{table}_pkey"'})
             if table == 'chicken_batches' and any(r['batch_code'] == row.get('batch_code') for r in rows):
                 return self.send(409, {'code': '23505', 'message': 'duplicate key value violates unique constraint "chicken_batches_batch_code_key"'})
-            if 'batch_id' in row and not any(b['id'] == row['batch_id'] for b in S['db']['chicken_batches']):
+            if row.get('batch_id') and not any(b['id'] == row['batch_id'] for b in S['db']['chicken_batches']):
                 return self.send(409, {'code': '23503', 'message': 'insert or update on table violates foreign key constraint'})
             row['created_by'], row['created_at'], row['updated_at'] = me['id'], now_iso(), None
             rows.append(row)

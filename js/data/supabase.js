@@ -6,6 +6,7 @@ import { compressImage } from './images.js';
 import { uid } from '../core/format.js';
 
 const SESSION_KEY = 'grain-graze-session';
+const nextDay = (ymd) => new Date(Date.parse(ymd + 'T00:00:00Z') + 864e5).toISOString().slice(0, 10);
 
 /** An error from the server or the network. `offline` = the request never reached the server. */
 export class DbError extends Error {
@@ -125,7 +126,21 @@ export function LiveDB(cfg) {
       const d = await call(rest(t, `?id=eq.${id}`), { method: 'DELETE', headers: ret });
       if (!d || !d.length) throw new DbError('This entry can no longer be deleted (24-hour limit passed).');
     },
-    async changeLog() { try { return (await call(rest('change_log', '?select=*&order=changed_at.desc&limit=200'))) || []; } catch (e) { return []; } },
+    /** Latest 200 changes, or every change between two dates (for the Excel export). */
+    async changeLog(range) {
+      const q = range ? `?select=*&order=changed_at.asc&limit=10000${range.from ? `&changed_at=gte.${range.from}` : ''}${range.to ? `&changed_at=lt.${nextDay(range.to)}` : ''}` : '?select=*&order=changed_at.desc&limit=200';
+      try { return (await call(rest('change_log', q))) || []; } catch (e) { return []; }
+    },
+    /** Links to receipt photos that work for `seconds` (one request for many photos). { path: url } */
+    async receiptLinks(paths, seconds) {
+      if (!paths.length) return {};
+      const out = {};
+      for (let i = 0; i < paths.length; i += 100) {
+        const d = await call('/storage/v1/object/sign/receipts', { method: 'POST', json: { expiresIn: seconds, paths: paths.slice(i, i + 100) } });
+        for (const x of d || []) if (x.signedURL && !x.error) out[x.path] = BASE + '/storage/v1' + x.signedURL;
+      }
+      return out;
+    },
 
     /** Photos: shrink first so they are quick on mobile data. Accepts a File or an already-shrunk Blob. */
     prepareImage: (file) => compressImage(file),

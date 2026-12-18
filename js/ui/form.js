@@ -50,10 +50,13 @@ function fieldHtml(f, v, F) {
         <button type="button" class="qchip ${val === y ? 'on' : ''}" data-date="${y}" data-for="${f.key}">Yesterday</button>
         <input type="date" name="${f.key}" value="${esc(val)}" max="${today}" aria-label="${label}"></div></div>`;
     }
-    case 'int': return `<div class="field"><label class="lbl" for="f-${f.key}">${label}</label><div class="stepper">
-        <button type="button" data-step="-1" data-for="${f.key}" aria-label="One less">−</button>
-        <input id="f-${f.key}" type="number" name="${f.key}" value="${esc(val)}" inputmode="numeric" min="1" step="1" placeholder="0">
-        <button type="button" data-step="1" data-for="${f.key}" aria-label="One more">+</button></div></div>`;
+    case 'int': case 'count': {
+      const min = f.type === 'count' ? 0 : 1;
+      return `<div class="field"><label class="lbl" for="f-${f.key}">${label}</label><div class="stepper">
+        <button type="button" data-step="-1" data-min="${min}" data-for="${f.key}" aria-label="One less">−</button>
+        <input id="f-${f.key}" type="number" name="${f.key}" value="${esc(val)}" inputmode="numeric" min="${min}" step="1" placeholder="0">
+        <button type="button" data-step="1" data-min="${min}" data-for="${f.key}" aria-label="One more">+</button></div></div>`;
+    }
     case 'money': return `<label>${label}<input type="text" name="${f.key}" value="${moneyInput(val)}" inputmode="decimal" placeholder="₦0" data-money>${F.remembered[f.key] ? '<small class="hint">Last price used. Change it if the price is different.</small>' : ''}</label>`;
     case 'text': return `<label>${label}<input type="text" name="${f.key}" value="${esc(val)}"></label>`;
     case 'textarea': return `<label>${label}<textarea name="${f.key}" rows="2">${esc(val)}</textarea></label>`;
@@ -62,8 +65,8 @@ function fieldHtml(f, v, F) {
     case 'batch': {
       const editingId = F.row && F.row.batch_id;
       const opts = S.farm.summaries().filter((s) => s.active || s.id === editingId).sort((a, b) => String(b.bought_on).localeCompare(String(a.bought_on)));
-      if (!opts.length) return '<p class="warn">No active chicken batches. Record “Bought chicks” first.</p>';
-      return `<label>${label}<select name="${f.key}"><option value="">Choose batch…</option>${opts.map((s) => `<option value="${esc(s.id)}" ${val === s.id ? 'selected' : ''}>${esc(s.code)} · ${count(s.alive)} alive</option>`).join('')}</select></label>`;
+      if (!opts.length) return f.optional ? '' : '<p class="warn">No active chicken batches. Record “Bought chicks” first.</p>';
+      return `<label>${label}<select name="${f.key}"><option value="">${f.optional ? 'Not for one batch' : 'Choose batch…'}</option>${opts.map((s) => `<option value="${esc(s.id)}" ${val === s.id ? 'selected' : ''}>${esc(s.code)} · ${count(s.alive)} alive</option>`).join('')}</select></label>`;
     }
     case 'photo': {
       const src = F.preview || (!F.removePhoto && val ? 'pending' : '');
@@ -99,7 +102,7 @@ function drawForm() {
     const st = e.target.closest('[data-step]');
     if (st) {
       const input = form.querySelector(`[name="${st.dataset.for}"]`);
-      const next = Math.max(1, n(input.value) + Number(st.dataset.step));
+      const next = Math.max(Number(st.dataset.min ?? 1), n(input.value) + Number(st.dataset.step));
       input.value = next; v[st.dataset.for] = String(next); updateLive(form, F); return;
     }
     const qd = e.target.closest('[data-date]');

@@ -11,6 +11,7 @@ export const S = {
   period: thisMonth(),    // owner dashboard period: "" | "YYYY-MM" | "W:YYYY-MM-DD"
   tab: 'overview',        // owner dashboard tab
   entryFilter: { who: '', kind: '' },
+  trackBatch: '',         // batch chosen in "Track a batch" (Chickens tab)
   form: null,             // the open entry form, see ui/form.js
   installEvt: null,       // Android "install app" prompt, when offered
 };

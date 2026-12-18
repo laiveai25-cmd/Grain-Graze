@@ -1,12 +1,14 @@
 // Pop-up sheets for one entry, one batch, and the "record something" chooser.
 import { S, reload } from '../state.js';
 import { repo } from '../data/repo.js';
-import { KINDS, KIND_BY_TABLE, allEntries, dataFields, labelOf } from '../core/kinds.js';
+import { KINDS, KIND_BY_TABLE, dataFields, labelOf } from '../core/kinds.js';
 import { canChange, isOwner } from '../core/rules.js';
-import { esc, naira, count, fmtDate, fmtWhen, plWord, friendlyError } from '../core/format.js';
+import { esc, naira, count, fmtDate, fmtWhen, friendlyError } from '../core/format.js';
 import { openSheet, closeSheet, sheetHead, toast, ask } from './dom.js';
-import { art, ILLUS, who, entryList, recordGrid, kpi } from './parts.js';
+import { art, ILLUS, who, recordGrid } from './parts.js';
 import { openForm } from './form.js';
+import { batchReport } from './batch.js';
+import { bindChartTips } from './chart.js';
 import { on } from './actions.js';
 
 function fieldValue(f, r) {
@@ -44,26 +46,15 @@ export async function openEntry(table, id) {
 
 export function openBatch(id) {
   const b = S.farm.batch(id); if (!b) return;
-  const s = S.farm.summary(id);
-  const ents = allEntries(S.farm).filter((e) => (e.kind === 'sale' || e.kind === 'death') && e.row.batch_id === id);
-  openSheet(`${sheetHead(`${ILLUS('chicken', 'h-art')} Batch ${esc(b.batch_code)}`)}
-    <div class="kpis small">
-      ${kpi('Bought', count(s.bought), `${fmtDate(b.bought_on)} · ${naira(s.price_each)} each`)}
-      ${kpi('Sold', count(s.sold), `avg ${naira(s.avgSalePrice)} each`)}
-      ${kpi('Died', count(s.died), `${(s.deathRate * 100).toFixed(1)}% of batch`)}
-      ${kpi('Alive', count(s.alive))}
-      ${kpi('Paid for chicks', naira(s.cost))}
-      ${kpi('Sales so far', naira(s.salesMoney))}
-      ${kpi(`${plWord(s.profit)} (sales − chicks)`, naira(Math.abs(s.profit)), '', s.profit >= 0 ? 'good' : 'bad')}
-    </div>
-    <h3>Sales and deaths</h3>${entryList(ents)}`, 'wide');
+  openSheet(`${sheetHead(`${ILLUS('chicken', 'h-art')} Batch ${esc(b.batch_code)}`)}${batchReport(id)}`, 'wide');
+  bindChartTips(document.querySelector('.sheet'));
 }
 
 async function deleteEntry(table, id) {
-  const k = KINDS[KIND_BY_TABLE[table]], r = S.farm.find(table, id), d = S.farm.data;
+  const k = KINDS[KIND_BY_TABLE[table]], r = S.farm.find(table, id);
   if (!r) return;
-  if (table === 'chicken_batches' && (d.chicken_sales.some((x) => x.batch_id === id) || d.chicken_deaths.some((x) => x.batch_id === id)))
-    return toast('This batch has sales or deaths recorded. Delete those first.', true);
+  if (table === 'chicken_batches' && S.farm.batchInUse(id))
+    return toast('This batch has sales, deaths, feed or spending linked to it. Change or delete those first.', true);
   const msg = r._pending ? `Delete “${k.describe(r, S.farm).title}”? It has not been sent yet, so it will be gone for good.` : `Delete “${k.describe(r, S.farm).title}”? A copy is kept in the change history.`;
   if (!(await ask(msg, 'Delete'))) return;
   try { await repo.remove(table, r); closeSheet(); toast('Deleted'); await reload(); } catch (e) { toast(friendlyError(e), true); }

@@ -6,7 +6,7 @@ import { uid } from '../core/format.js';
 import { compressImage, blobToDataUrl } from './images.js';
 import { seed, DEMO_USERS } from './demo-seed.js';
 
-const KEY = 'grain-graze-demo-v3', WHO = 'grain-graze-demo-user';
+const KEY = 'grain-graze-demo-v4', WHO = 'grain-graze-demo-user';
 
 export function DemoDB() {
   let store; try { store = JSON.parse(localStorage.getItem(KEY)); } catch (e) { store = null; }
@@ -46,7 +46,11 @@ export function DemoDB() {
       const r = store[t].find((x) => x.id === id); mustChange(r);
       log(t, r, 'delete'); store[t] = store[t].filter((x) => x.id !== id); save();
     },
-    async changeLog() { return store.change_log.slice(0, 200); },
+    async changeLog(range) {
+      if (!range) return store.change_log.slice(0, 200);
+      return store.change_log.filter((l) => (!range.from || l.changed_at.slice(0, 10) >= range.from) && (!range.to || l.changed_at.slice(0, 10) <= range.to));
+    },
+    async receiptLinks() { return {}; }, // demo photos live on this phone only
     prepareImage: (file) => compressImage(file, 900, 0.6),
     async uploadReceipt(blob) { return blobToDataUrl(blob); },
     async receiptUrl(path) { return path || ''; },

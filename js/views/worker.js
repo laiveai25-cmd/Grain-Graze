@@ -4,7 +4,7 @@ import { allEntries } from '../core/kinds.js';
 import { isOwner } from '../core/rules.js';
 import { esc, count, todayStr, ymd } from '../core/format.js';
 import { app } from '../ui/dom.js';
-import { header, entryList, recordGrid, ILLUS, accountFooter } from '../ui/parts.js';
+import { header, entryList, recordGrid, ILLUS, accountFooter, genderLine } from '../ui/parts.js';
 
 export function renderWorker() {
   const entries = allEntries(S.farm);
@@ -14,7 +14,7 @@ export function renderWorker() {
     <section class="hero"><div><h1 class="hello">Hello ${esc(S.profile.full_name || '')}</h1><p class="muted">${mineToday ? `You've recorded ${mineToday} thing${mineToday > 1 ? 's' : ''} today.` : 'Nothing recorded yet today.'}</p></div></section>
     <div class="stats2">
       <div class="stat a-chickens">${ILLUS('chicken')}<div><span>Chickens alive</span><b>${count(S.farm.chickensAlive())}</b></div></div>
-      <div class="stat a-goats">${ILLUS('goat')}<div><span>Goats now</span><b>${count(S.farm.goatsNow())}</b></div></div>
+      <div class="stat a-goats">${ILLUS('goat')}<div><span>Goats alive now</span><b>${count(S.farm.goatsNow())}</b><small>${genderLine(S.farm.goatGenders())}</small></div></div>
     </div>
     <h2 class="sec">What do you want to record?</h2>
     ${recordGrid()}

@@ -31,12 +31,40 @@ test('one batch per week, and the batch code is filled in', () => {
 });
 
 test('goat rules: one starting count, no more deaths than goats, hidden price cleared', () => {
-  const farm = farmWith({ goat_records: [{ id: 'g1', record_type: 'starting_count', record_on: '2026-11-01', qty: 4 }] });
-  assert.match(prepareRow('goat', { record_type: 'starting_count', record_on: TODAY, qty: '3' }, null, farm, TODAY).error, /already recorded/);
-  assert.match(prepareRow('goat', { record_type: 'death', record_on: TODAY, qty: '5' }, null, farm, TODAY).error, /only 4 goats/);
-  assert.match(prepareRow('goat', { record_type: 'birth', record_on: TODAY, qty: '2', mothers: '5' }, null, farm, TODAY).error, /More mothers/);
-  const r = prepareRow('goat', { record_type: 'death', record_on: TODAY, qty: '1', price_each: '5000', mothers: '2' }, null, farm, TODAY).row;
-  assert.equal(r.price_each, null); assert.equal(r.mothers, null);
+  const farm = farmWith({ goat_records: [{ id: 'g1', record_type: 'starting_count', record_on: '2026-11-01', qty: 4, males: 1, females: 3 }] });
+  assert.match(prepareRow('goat', { record_type: 'starting_count', record_on: TODAY, males: '1', females: '2' }, null, farm, TODAY).error, /already recorded/);
+  assert.match(prepareRow('goat', { record_type: 'death', record_on: TODAY, males: '2', females: '3' }, null, farm, TODAY).error, /only 4 goats/);
+  assert.match(prepareRow('goat', { record_type: 'birth', record_on: TODAY, males: '1', females: '1', mothers: '4' }, null, farm, TODAY).error, /More mothers than female/);
+  const r = prepareRow('goat', { record_type: 'death', record_on: TODAY, males: '0', females: '1', price_each: '5000', mothers: '2' }, null, farm, TODAY).row;
+  assert.equal(r.price_each, null); assert.equal(r.mothers, null); assert.equal(r.qty, 1);
+});
+
+test('goat gender: required, adds up to the total, checked by gender when known', () => {
+  const farm = farmWith({ goat_records: [{ id: 'g1', record_type: 'starting_count', record_on: '2026-11-01', qty: 4, males: 1, females: 3 }] });
+  assert.match(prepareRow('goat', { record_type: 'sold', record_on: TODAY, males: '', females: '1', price_each: '1' }, null, farm, TODAY).error, /Please fill in: Male goats sold/);
+  assert.match(prepareRow('goat', { record_type: 'sold', record_on: TODAY, males: '0', females: '0', price_each: '1' }, null, farm, TODAY).error, /at least one/);
+  assert.match(prepareRow('goat', { record_type: 'sold', record_on: TODAY, males: '2', females: '0', price_each: '1' }, null, farm, TODAY).error, /Only 1 male and 3 female/);
+  assert.equal(prepareRow('goat', { record_type: 'sold', record_on: TODAY, males: '1', females: '2', price_each: '1' }, null, farm, TODAY).row.qty, 3);
+});
+
+test('goats with no gender recorded can count as either', () => {
+  const farm = farmWith({ goat_records: [
+    { id: 'old', record_type: 'starting_count', record_on: '2026-11-01', qty: 2 },            // before v2.1: no gender
+    { id: 'b', record_type: 'birth', record_on: '2026-11-05', qty: 2, males: 1, females: 1, mothers: 1 },
+  ] });
+  // 1 male + 1 female known, 2 not recorded: selling 3 males is fine (1 + 2 unknown), 4 is not
+  assert.equal(prepareRow('goat', { record_type: 'sold', record_on: TODAY, males: '3', females: '0', price_each: '1' }, null, farm, TODAY).error, undefined);
+  assert.match(prepareRow('goat', { record_type: 'sold', record_on: TODAY, males: '4', females: '0', price_each: '1' }, null, farm, TODAY).error, /Only 1 male and 1 female goats are recorded \(plus 2 with no gender/);
+  // changing an entry doesn't count it twice
+  const farm2 = farmWith({ goat_records: [{ id: 's', record_type: 'starting_count', record_on: '2026-11-01', qty: 2, males: 1, females: 1 }, { id: 'd', record_type: 'death', record_on: '2026-11-02', qty: 1, males: 1, females: 0 }] });
+  assert.equal(prepareRow('goat', { record_type: 'death', record_on: TODAY, males: '1', females: '0' }, farm2.data.goat_records[1], farm2, TODAY).error, undefined);
+});
+
+test('feed can be linked to a chicken batch; goat feed cannot', () => {
+  const farm = farmWith({ chicken_batches: [batch] });
+  assert.equal(prepareRow('feed', { feed_type: 'chicken_feed', batch_id: 'b1', bought_on: TODAY, bags: '2', price_per_bag: '100' }, null, farm, TODAY).row.batch_id, 'b1');
+  assert.equal(prepareRow('feed', { feed_type: 'goat_feed', batch_id: 'b1', bought_on: TODAY, bags: '2', price_per_bag: '100' }, null, farm, TODAY).row.batch_id, null);
+  assert.equal(prepareRow('misc', { category: 'medicine', for_animal: 'goats', batch_id: 'b1', spent_on: TODAY, amount: '100' }, null, farm, TODAY).row.batch_id, null);
 });
 
 test('other spending needs details when the category is Other', () => {

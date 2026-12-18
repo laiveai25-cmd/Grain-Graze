@@ -151,5 +151,7 @@ export const repo = {
     }
     return backend.receiptUrl(path);
   },
-  changeLog: () => backend.changeLog(),
+  changeLog: (range) => backend.changeLog(range),
+  /** Receipt links for the Excel export. With no signal, none (the export still works). */
+  async receiptLinks(paths, seconds) { try { return await backend.receiptLinks(paths, seconds); } catch (e) { return {}; } },
 };
