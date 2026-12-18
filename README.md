@@ -1,37 +1,63 @@
-# Database (Supabase)
+# Grain-Graze Agricultural & Consultancy LTD — farm records app
 
-Project: **Grain-Graze Free** (LaiveAI org). Everything the database needs is in this folder.
+A phone app (PWA) for Bashir to record chickens, goats, feed and spending, and a dashboard for Aminu to see everything. Built by Laive AI.
 
-## Migrations
+No build step and no outside libraries: plain HTML, CSS and JavaScript modules. Hosted on Vercel, data in Supabase. Version 2.1 (see `CHANGELOG.md`).
 
-Run in number order. Each file is safe to re-run. **Never edit a file that has been applied; add the next number.**
+## Look and feel
 
-| File | What | Applied to live |
-|---|---|---|
-| `migrations/0001_baseline.sql` | Tables, rules, triggers, receipt storage as of app v1 (2026-12-10) | yes (as the old schema.sql) |
-| `migrations/0002_v2_hardening_staff.sql` | Access flag + staff management, server-set who/when, one change-log trigger, tighter grants, faster policies, indexes | see CHANGELOG.md |
+The app uses **Design System A: Fresh & Trusted Farm** (green-led, soft rounded shapes, filled illustrations). Colours, corner sizes and spacing in `styles.css` are copied from that system's tokens. Chickens, goats, profit and loss always use the shared meaning colours, and profit/loss always shows ▲/▼ and the word.
 
-**New project from zero:** SQL Editor → run `0001`, then `0002`, … in order. Then deploy the Edge Function (below).
+Fonts are Fraunces (headings) and Nunito Sans (text), loaded from Google Fonts without blocking the page. With no internet the app falls back to Georgia and the phone's own sans font, and keeps working.
 
-**Health check (read-only):** `audit.sql` lists tables, rules, grants, triggers, people and indexes so the live database can be compared with these files.
+What Bashir gets: brand illustrations on every button and entry, +/− buttons on counts, Today/Yesterday date buttons, the last price used filled in for him (per entry type, and per goat event), and "Save & record another" for several sales in a row.
 
-**Test before applying:** `bash tests/db/run.sh` (needs local Postgres) applies every file twice to a throwaway database and checks the security rules.
+What Aminu gets: Week (Monday to Sunday), Month and All time views; chickens vs goats money in, money out and profit, with whole-farm costs on their own line; a chickens-vs-goats profit chart; bottom tabs on a phone and a side menu on a laptop.
 
-## Edge Function "staff"
+## Files
 
-`functions/staff/index.ts` lets an owner add logins and set passwords from the app's Staff tab. It uses the secret key that Supabase gives every function automatically (`SUPABASE_SERVICE_ROLE_KEY`); nothing to configure.
+| Path | What it does |
+|---|---|
+| `index.html`, `styles.css` | Page shell and look and feel |
+| `config.js` | Supabase address + publishable key. Blank = demo mode |
+| `js/` | The app, in small modules: `core/` (sums, rules, what can be recorded), `data/` (Supabase, demo, offline storage), `ui/` (form, sheets, chart), `views/` (screens) |
+| `sw.js`, `manifest.webmanifest`, `icon*` | Makes it installable and lets it open with no signal |
+| `illus/`, `brand/` | Brand illustrations and logo files |
+| `supabase/` | Database migrations and the "staff" Edge Function — see `supabase/README.md` |
+| `tests/` | Automated checks — `bash tests/run_all.sh` |
+| `CLAUDE.md`, `docs/`, `CHANGELOG.md` | How it's built, why, and what changed (read `CLAUDE.md` first) |
 
-Deploy (any one):
-- Supabase dashboard → Edge Functions → Deploy a new function → name it `staff` → paste `index.ts` → Deploy. Keep "Verify JWT" **on**.
-- Supabase CLI: `supabase functions deploy staff`.
-- Claude with the Supabase connector: "deploy the staff function".
+## Going live (dashboard only, no terminal)
 
-## Auth settings to keep
+1. **Supabase project** in a region near Nigeria (e.g. Frankfurt).
+2. **Database:** SQL Editor → run each file in `supabase/migrations/` in number order.
+3. **Staff function:** Edge Functions → deploy `supabase/functions/staff/index.ts` as `staff` (see `supabase/README.md`).
+4. **Auth settings:** turn off "Allow new users to sign up"; Site URL = `https://www.graingraze.org` and the redirect URLs in `supabase/README.md`.
+5. **First owner:** Authentication → Users → Add user (Auto confirm). Then in SQL Editor: `update public.profiles set role = 'owner', active = true, full_name = 'Aminu' where email = '…';`
+6. **Everyone else:** the owner adds them in the app → Staff → Add a worker.
+7. **Uploading to GitHub in a browser:** drag whole **folders** (e.g. `js`) onto the upload page, or use github.dev (press `.` on the repo page). Choosing files with the file picker puts every file in the top folder and the app won't start.
+8. **Connect the app:** Project Settings → API → copy the Project URL and the publishable (anon) key into `config.js`, push to GitHub; Vercel redeploys.
+9. **Phones:** see the Support Guide (Android: Chrome → ⋮ → Add to Home screen; iPhone: Safari → Share → Add to Home Screen).
 
-- Authentication → Sign In / Providers → Email: **Allow new users to sign up = OFF** (staff are added from the app).
-- Authentication → URL Configuration: Site URL `https://www.graingraze.org`; Redirect URLs `https://www.graingraze.org/**`, `https://graingraze.org/**`, `https://grain-graze.vercel.app/**`.
+## Rules built in
 
-## Never
+- Workers can record everything and change or delete **their own** entries for 24 hours. After that only an owner can.
+- With no signal, new entries are kept on the phone and sent by themselves later ("Waiting to send").
+- Owners manage who can use the app in the Staff tab. Removed people keep their past entries but see nothing.
+- Aminu can record, change and delete anything. Every change and delete is kept in the Change history (All entries tab).
+- Batch ID is made automatically from the date bought: `W{week of month}-{MM}-{YYYY}` (days 1–7 = W1, 8–14 = W2 … 29–31 = W5). Only one batch per week.
+- Can't sell or record deaths of more chickens than are alive in that batch, or more goats than are on the farm.
+- Receipt photos are shrunk on the phone before upload (saves data) and stored privately; only signed-in users can view them.
 
-- Put the secret / service_role key in `config.js` or anywhere in the app.
-- Delete rows by hand to "fix" numbers: change them in the app so the change history keeps a record.
+## How the numbers are worked out
+
+- **Batch profit/loss** = chicken sales from that batch − (chicks bought × price each).
+- **Chickens alive** = bought − sold − died, across all batches.
+- **Goats now** = starting count + kids born + bought − died − sold.
+- **Monthly money in** = chicken sales + goat sales in that month.
+- **Monthly money out** = chicks bought + chicken feed + goat feed + medicine + light bulbs + electricity + other + goats bought in that month.
+- **Monthly profit/loss** = money in − money out. Counted on the day money moved.
+
+## Demo mode
+
+With `config.js` blank, the login screen offers "Open as Bashir" / "Open as Aminu" with sample data saved only on that phone. Use it to show Aminu the app before going live.

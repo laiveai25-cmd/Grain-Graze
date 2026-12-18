@@ -6,7 +6,8 @@ Instructions for any Claude (or developer) working on this repo. Keep it short a
 
 Grain-Graze farm records app for **Grain-Graze Agricultural & Consultancy LTD** (chickens and goats, Kaduna, Nigeria). Built and maintained by **Laive AI** (hassan@laiveai.com).
 
-- Live at **https://www.graingraze.org** (Vercel, deploys from GitHub). Database: Supabase project **"Grain-Graze Free"** in the **LaiveAI** org (PRO plan).
+- Live at **https://www.graingraze.org** (Vercel, deploys from GitHub). Database: Supabase project **"Grain-Graze Pro"** (renamed from "Grain-Graze Free") in the **LaiveAI** org (PRO plan).
+- Version 2.1 (16 Dec 2026): batch tracking, goat gender, Excel export. See `CHANGELOG.md`.
 - People: **Aminu** (owner) sees the dashboard; **Bashir** (worker) records. Owners can switch to "Record view". More workers are added from the **Staff** tab.
 - Users are farm staff, not technical. All words on screen are plain English: no jargon ("sync", "record type", "entity").
 
@@ -32,6 +33,8 @@ Grain-Graze farm records app for **Grain-Graze Agricultural & Consultancy LTD** 
 | Change a sum (profit, goats now…) | `js/core/calc.js` + `tests/unit/calc.test.js` |
 | Change who may do what | `js/core/rules.js` + a new migration + `tests/db/policies_test.sql` |
 | Change a form or a validation | `js/core/kinds.js` |
+| Change the Excel export | `js/core/report.js` (content), `js/core/xlsx.js` (file format), `js/ui/export.js` (screen) |
+| Change batch tracking | `js/ui/batch.js` + `calc.batchSummary` / `calc.aliveSeries` |
 | Change the database | `supabase/migrations/` (new file) — see `supabase/README.md` |
 | Know why something is the way it is | `docs/DECISIONS.md` |
 | See what changed when | `CHANGELOG.md` |
@@ -44,6 +47,8 @@ bash tests/run_all.sh           # all checks
 ```
 
 ## Open items / known limits
+
+- Live database: the Supabase connector in Claude is linked only to the organisation holding "Whatsapp Sales Automation Project", not the one holding Grain-Graze Pro. Until that's fixed, database updates go as a paste-in file (`supabase/paste/`).
 
 - Edits and deletes of entries that were already sent need signal (only *new* entries are kept offline).
 - Password-reset emails use Supabase's built-in email sender, which has a low hourly limit. Owners can instead set a new password for staff from the Staff tab.

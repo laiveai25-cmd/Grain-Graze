@@ -2,6 +2,27 @@
 
 Newest first. Dates are when the change was made; "Deployed" is filled in when it goes live.
 
+## 2.0.1 — 2026-12-11
+
+- If the app's files can't load, the page now says "The app could not start" after 20 seconds instead of showing the loading logo for ever (`index.html`, flag set in `js/main.js`).
+- Deploy note: the first v2.0 upload went through GitHub's file picker, which put every file in the top folder, so `js/main.js` returned 404. Upload folders by dragging them, or use github.dev (see README → Going live).
+
+## 2.1.0 — 2026-12-16 (requested by Aminu)
+
+**New**
+- **Track a batch** (Chickens tab, top): pick any batch from a drop-down (active first, then finished) and see its whole life: bought, sold, died, alive, death rate, age; chicks, feed and spending, sales, profit or loss; a "chickens alive" chart; and a timeline of everything linked to it. Tapping a batch anywhere opens the same report.
+- **Feed and spending linked to a batch:** Chicken feed and spending "for chickens" have an optional "For which batch?". Batch profit now = sales − chicks − linked feed − linked spending. Farm totals are unchanged.
+- **Goat gender:** every goat entry asks how many male and how many female (kids born, died, bought, sold, starting count). Both are required; the total is worked out. Goats alive now, the Goats tab, entry lists and the Excel export show the split. Entries made before 2.1 show "gender not recorded" and still count; an owner can open one and add the gender.
+- **Gender checks:** you can't record more males (or females) dying or sold than are on the farm; goats with no gender recorded can count as either. Mothers can't be more than the female goats.
+- **Export to Excel** (owners; Overview and Entries pages): any date range or a quick pick (this week, this month, last month, this year, all time). One .xlsx file with a Summary (money, chickens vs goats, chickens, goats by gender, every batch), one sheet per kind of record, and the change history. Receipt photo links work for 7 days. Works with no signal too (without photo links).
+
+**Changed**
+- "Goats now" is now "Goats alive now" everywhere (Overview, Goats tab, worker home).
+- A batch with feed or spending linked to it can't be deleted until those are changed or deleted (like sales and deaths).
+- Batch table: new "Feed & other" column; footnote explains the new batch profit.
+
+**Database:** migration `0003_goat_gender_batch_costs.sql`. For the live project, paste `supabase/paste/2026-12-16_v2.1_database_update.sql` (0002 + 0003, safe to re-run).
+
 ## 2.0.0 — 2026-12-11 (QA and restructure)
 
 **New**
