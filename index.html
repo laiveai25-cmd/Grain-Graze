@@ -21,6 +21,14 @@
   <div id="app"><div class="loading"><img class="loading-logo" src="brand/logo-original-style.svg" alt="Grain-Graze Agricultural &amp; Consultancy LTD"><div class="spinner"></div></div></div>
   <script src="config.js"></script>
   <script type="module" src="js/main.js"></script>
+  <script>
+    /* If the app's files can't load (e.g. a missing file after an upload), say so instead of spinning forever. */
+    setTimeout(function () {
+      if (window.__ggStarted) return;
+      var app = document.getElementById('app');
+      if (app && app.querySelector('.loading')) app.innerHTML = '<div class="center-card"><h2>The app could not start</h2><p>Check your signal and tap Try again. If this keeps happening, please contact Laive AI.</p><p class="note">Details for Laive AI: js/main.js or one of its files did not load (see the browser console).</p><button class="btn" onclick="location.reload()">Try again</button></div>';
+    }, 20000);
+  </script>
   <noscript><p style="padding:24px">This app needs JavaScript turned on.</p></noscript>
 </body>
 </html>
