@@ -4,6 +4,14 @@ Why things are the way they are. Newest first. Add an entry whenever a choice co
 
 | Date | Decision | Why | Alternatives turned down |
 |---|---|---|---|
+| 2026-12-25 | Sheep get **their own table** (`sheep_records`), a copy of goats | Same rules, no risk to goat records, simple sums; Aminu: "same as goats" | One `herd_records` table with an animal column (would mean moving live goat data) |
+| 2026-12-25 | Goats and sheep share **one record definition** (`herdKind()`) and one set of sums | Only the words differ (kids/lambs, goats/ewes); no duplicated rules | Copy-paste the goat kind |
+| 2026-12-25 | Owner menu: **one "Goats & Sheep" tab with a switch** | Keeps 6 tabs, which fit a phone; Aminu's choice | A 7th "Sheep" tab |
+| 2026-12-25 | Record screen: **7th button "Sheep"**; Other spending takes a full row on phones | Goats and Sheep side by side; Aminu's choice | A Goats/Sheep choice inside one button |
+| 2026-12-25 | **Separate "Sheep feed"** type | Money per animal stays exact | Count sheep feed as goat feed |
+| 2026-12-25 | Sheep colour **slate blue-grey** `#4E6E8E` | Aminu's choice; tuned slightly bluer than first proposed so sheep and goat bars are easy to tell apart (colour check) | Light grey (too close to "no data") |
+| 2026-12-25 | Header gives way **step by step by width** (brand text first, then name, Password, small line) | Phones from 320 to 440 px wide all fit; 420 px was not enough for big iPhones | One breakpoint; an account menu |
+| 2026-12-25 | The database update **finds the old choice rules by what they check**, not by name | The live database was first set up by hand, so the rule names may differ | Drop by the default name only (could leave the old rule in place and block "Sheep feed") |
 | 2026-12-16 | Goat gender recorded as **two counts (male, female)** per entry, both required | One entry often covers several goats (a litter, a sale); Aminu chose this | One gender per entry; gender only for single goats |
 | 2026-12-16 | Older goat entries stay **"not recorded"** and count as either gender in checks | No guessing; owners can fix entries one by one | Force a recount; block until fixed |
 | 2026-12-16 | Feed/spending **linked to a batch by choice** ("For which batch?", optional) | Batch profit with real costs, no guessing | Share feed across live batches by date (an estimate); keep batch profit = sales − chicks |

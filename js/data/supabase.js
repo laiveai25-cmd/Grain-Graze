@@ -5,6 +5,9 @@ import { TABLES } from '../core/farm.js';
 import { compressImage } from './images.js';
 import { uid } from '../core/format.js';
 
+/** Tables added after v2.0. Missing ones load as empty until the database update is run. */
+const LATER_TABLES = ['sheep_records'];
+
 const SESSION_KEY = 'grain-graze-session';
 const nextDay = (ymd) => new Date(Date.parse(ymd + 'T00:00:00Z') + 864e5).toISOString().slice(0, 10);
 
@@ -108,9 +111,15 @@ export function LiveDB(cfg) {
       const out = {};
       await Promise.all(TABLES.map(async (t) => {
         let rows = [], from = 0; const page = 1000;
-        for (;;) {
-          const data = await call(rest(t, `?select=*&order=created_at.desc&limit=${page}&offset=${from}`));
-          rows = rows.concat(data); if (data.length < page) break; from += page;
+        try {
+          for (;;) {
+            const data = await call(rest(t, `?select=*&order=created_at.desc&limit=${page}&offset=${from}`));
+            rows = rows.concat(data); if (data.length < page) break; from += page;
+          }
+        } catch (e) {
+          // A table added in a later version (e.g. sheep_records in v2.4) may not exist yet if the
+          // app went live before the database update. Show it as empty instead of failing the whole load.
+          if (!(LATER_TABLES.includes(t) && (e.code === 'PGRST205' || e.code === '42P01' || e.status === 404))) throw e;
         }
         out[t] = rows;
       }));

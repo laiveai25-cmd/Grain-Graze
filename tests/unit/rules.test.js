@@ -103,3 +103,27 @@ test('entries list is newest first and knows each animal', () => {
   assert.equal(animalOf('feed', list[0].row), 'goats');
   assert.equal(list[0].title, 'Goat feed bought');
 });
+
+test('v2.4 sheep: same rules as goats, own table and words; goats and sheep counted apart', () => {
+  const farm = farmWith({
+    goat_records: [{ id: 'g1', record_type: 'starting_count', record_on: '2026-11-01', qty: 9, males: 4, females: 5 }],
+    sheep_records: [{ id: 's1', record_type: 'starting_count', record_on: '2026-11-01', qty: 3, males: 1, females: 2 }],
+  });
+  assert.equal(farm.sheepNow(), 3); assert.equal(farm.goatsNow(), 9);
+  assert.match(prepareRow('sheep', { record_type: 'starting_count', record_on: TODAY, males: '1', females: '1' }, null, farm, TODAY).error, /already recorded/);
+  assert.match(prepareRow('sheep', { record_type: 'sold', record_on: TODAY, males: '2', females: '0', price_each: '1' }, null, farm, TODAY).error, /Only 1 male and 2 female sheep/);
+  assert.match(prepareRow('sheep', { record_type: 'death', record_on: TODAY, males: '2', females: '2' }, null, farm, TODAY).error, /only 3 sheep/);
+  assert.match(prepareRow('sheep', { record_type: 'birth', record_on: TODAY, males: '1', females: '', mothers: '1' }, null, farm, TODAY).error, /Female lambs born/);
+  const r = prepareRow('sheep', { record_type: 'sold', record_on: TODAY, males: '1', females: '1', price_each: '90000' }, null, farm, TODAY).row;
+  assert.equal(r.qty, 2);
+  const e = allEntries(farmWith({ sheep_records: [{ ...r, id: 's2', created_at: '2026-12-10T09:00:00Z' }] }))[0];
+  assert.equal(e.title, 'Sheep sold'); assert.equal(e.dir, 'in'); assert.equal(animalOf('sheep', r), 'sheep');
+});
+
+test('v2.4 sheep feed and transport', () => {
+  const farm = farmWith({ chicken_batches: [batch] });
+  const f = prepareRow('feed', { feed_type: 'sheep_feed', batch_id: 'b1', bought_on: TODAY, bags: '1', price_per_bag: '100' }, null, farm, TODAY).row;
+  assert.equal(f.batch_id, null); assert.equal(animalOf('feed', f), 'sheep');
+  const t = prepareRow('misc', { category: 'transport', for_animal: 'sheep', spent_on: TODAY, amount: '12000' }, null, farm, TODAY);
+  assert.equal(t.error, undefined); assert.equal(t.row.category, 'transport'); assert.equal(animalOf('misc', t.row), 'sheep');
+});

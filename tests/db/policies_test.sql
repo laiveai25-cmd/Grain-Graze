@@ -149,4 +149,62 @@ exception when foreign_key_violation then raise notice 'ok: a batch with linked 
 end $$;
 select pg_temp.check((select count(*) = 1 from public.feed_purchases where batch_id is not null), 'feed linked to its batch');
 
+-- 0004: sheep (same rules as goats), sheep feed, transport
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+insert into public.sheep_records (id, record_on, record_type, qty, males, females, created_by, created_at)
+  values ('30000000-0000-0000-0000-000000000001', '2026-12-20', 'starting_count', 5, 2, 3, '00000000-0000-0000-0000-00000000000a', '2030-01-01');
+reset role;
+select pg_temp.check((select created_by = '00000000-0000-0000-0000-00000000000b' and created_at < now() + interval '1 minute' from public.sheep_records), 'sheep: server stamps who and when');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+do $$ begin
+  insert into public.sheep_records (record_on, record_type, qty, males, females) values ('2026-12-21', 'sold', 3, 1, 1);
+  raise exception 'FAILED: sheep gender not adding up was accepted';
+exception when check_violation then raise notice 'ok: sheep male + female must equal the total';
+end $$;
+do $$ begin
+  insert into public.sheep_records (record_on, record_type, qty) values ('2026-12-21', 'shorn', 1);
+  raise exception 'FAILED: unknown sheep event accepted';
+exception when check_violation then raise notice 'ok: sheep events limited to the five kinds';
+end $$;
+update public.sheep_records set qty = 6, females = 4 where id = '30000000-0000-0000-0000-000000000001';
+insert into public.feed_purchases (bought_on, bags, price_per_bag, feed_type) values ('2026-12-21', 1, 14000, 'sheep_feed');
+insert into public.misc_expenses (spent_on, category, for_animal, amount) values ('2026-12-21', 'transport', 'sheep', 12000);
+insert into public.misc_expenses (spent_on, category, for_animal, amount) values ('2026-12-21', 'transport', 'general', 8000);
+do $$ begin
+  insert into public.feed_purchases (bought_on, bags, price_per_bag, feed_type, batch_id) values ('2026-12-21', 1, 100, 'sheep_feed', '10000000-0000-0000-0000-000000000001');
+  raise exception 'FAILED: sheep feed linked to a chicken batch';
+exception when check_violation then raise notice 'ok: sheep feed cannot be linked to a chicken batch';
+end $$;
+do $$ begin
+  insert into public.misc_expenses (spent_on, category, for_animal, amount) values ('2026-12-21', 'fuel', 'general', 1);
+  raise exception 'FAILED: unknown spending category accepted';
+exception when check_violation then raise notice 'ok: spending categories still limited';
+end $$;
+reset role;
+select pg_temp.check((select count(*) = 1 from public.change_log where table_name = 'sheep_records' and action = 'edit'), 'sheep: edits are logged');
+select pg_temp.check((select count(*) = 1 from public.feed_purchases where feed_type = 'sheep_feed'), 'sheep feed saved');
+select pg_temp.check((select count(*) = 2 from public.misc_expenses where category = 'transport'), 'transport saved (for sheep and whole farm)');
+set session_replication_role = replica;
+update public.sheep_records set created_at = now() - interval '2 days';
+set session_replication_role = origin;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+update public.sheep_records set notes = 'late' where id = '30000000-0000-0000-0000-000000000001';
+delete from public.sheep_records where id = '30000000-0000-0000-0000-000000000001';
+reset role;
+select pg_temp.check((select count(*) = 1 and bool_and(notes is null) from public.sheep_records), 'sheep: worker cannot change or delete after 24h');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+delete from public.sheep_records where id = '30000000-0000-0000-0000-000000000001';
+reset role;
+select pg_temp.check((select count(*) = 0 from public.sheep_records), 'sheep: owner can delete');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000c');
+select pg_temp.check((select count(*) = 0 from public.sheep_records), 'sheep: removed staff see nothing');
+reset role;
+set role anon;
+do $$ begin
+  perform 1 from public.sheep_records limit 1;
+  raise exception 'FAILED: anon read sheep';
+exception when insufficient_privilege then raise notice 'ok: signed-out visitors blocked from sheep';
+end $$;
+reset role;
+
 select 'ALL DATABASE CHECKS PASSED' as result;

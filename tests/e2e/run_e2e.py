@@ -106,11 +106,44 @@ def live_tests(p, base):
     pg.click('[data-act=close]')
     check('goats: home shows "Goats alive now" by gender', '2 male · 5 female' in pg.inner_text('.stat.a-goats'))
 
+    # v2.4: sheep (same as goats), with its own words
+    tiles = {k: pg.locator(f'.grid [data-kind={k}]').bounding_box() for k in ['goat', 'sheep', 'misc']}
+    check('sheep: 7 record buttons, Goats and Sheep side by side on the last row', pg.locator('.grid .tile').count() == 7 and abs(tiles['goat']['y'] - tiles['sheep']['y']) < 2 and tiles['sheep']['y'] > tiles['misc']['y'], json.dumps(tiles))
+    check('sheep: Other spending takes a full row', tiles['misc']['width'] > tiles['goat']['width'] * 1.8)
+    pg.click('.grid [data-kind=sheep]'); pg.click('label.choice:has-text("Starting count")')
+    check('sheep: form asks about sheep, not goats', 'Male sheep on the farm now' in pg.inner_text('#entryForm') and 'goat' not in pg.inner_text('#entryForm').lower())
+    pg.fill('input[name=males]', '2'); pg.fill('input[name=females]', '3'); pg.dispatch_event('input[name=females]', 'input')
+    check('sheep: total shown while typing', 'Total: 5 sheep' in pg.inner_text('#entryForm'))
+    save_form(pg)
+    sh = mock('/__state')['db']['sheep_records']
+    check('sheep: saved in its own table with males, females and total', len(sh) == 1 and (sh[0]['males'], sh[0]['females'], sh[0]['qty']) == (2, 3, 5), json.dumps(sh))
+    check('sheep: goats not changed', len(mock('/__state')['db']['goat_records']) == 1)
+    pg.click('.grid [data-kind=sheep]'); pg.click('label.choice:has-text("Sheep gave birth")')
+    check('sheep: births ask about ewes and lambs', 'How many ewes gave birth?' in pg.inner_text('#entryForm') and 'Male lambs born' in pg.inner_text('#entryForm'))
+    pg.click('label.choice:has-text("Sheep sold")'); pg.fill('input[name=males]', '3'); pg.fill('input[name=females]', '0'); pg.fill('input[name=price_each]', '90000')
+    pg.click('#entryForm [type=submit]:not([data-again])'); pg.wait_for_timeout(300)
+    check('sheep: cannot sell more males than recorded', 'Only 2 male and 3 female sheep' in pg.inner_text('.form-err'), pg.inner_text('.form-err'))
+    pg.click('[data-act=close]')
+    check('sheep: home shows "Sheep alive now" by gender', 'Sheep alive now' in pg.inner_text('.stat.a-sheep') and '2 male · 3 female' in pg.inner_text('.stat.a-sheep'))
+
+    # v2.4: sheep feed and transport
+    pg.click('.grid [data-kind=feed]'); pg.click('label.choice:has-text("Sheep feed")'); pg.wait_for_timeout(200)
+    check('feed: "Sheep feed" offered, no batch question', not pg.is_visible('select[name=batch_id]'))
+    pg.fill('input[name=bags]', '1'); pg.fill('input[name=price_per_bag]', '14000'); save_form(pg)
+    check('feed: sheep feed saved', any(x['feed_type'] == 'sheep_feed' for x in mock('/__state')['db']['feed_purchases']))
+    pg.click('.grid [data-kind=misc]')
+    form = pg.inner_text('#entryForm')
+    check('other spending: Transport offered with the others', all(w in form for w in ['Medicine', 'Light bulbs', 'Electricity', 'Transport', 'Other']), form[:300])
+    pg.click('label.choice:has-text("Transport")'); pg.click('label.choice:has-text("Sheep")')
+    pg.fill('input[name=amount]', '12000'); save_form(pg)
+    m = mock('/__state')['db']['misc_expenses']
+    check('other spending: transport for sheep saved', len(m) == 1 and (m[0]['category'], m[0]['for_animal']) == ('transport', 'sheep'), json.dumps(m))
+
     # chicken feed linked to the batch
     pg.click('.grid [data-kind=feed]'); pg.click('label.choice:has-text("Chicken feed")'); pg.wait_for_timeout(200)
     check('feed: batch choice shown for chicken feed', pg.is_visible('select[name=batch_id]'))
     pg.select_option('select[name=batch_id]', index=1); pg.fill('input[name=bags]', '2'); pg.fill('input[name=price_per_bag]', '20000'); save_form(pg)
-    f = mock('/__state')['db']['feed_purchases']
+    f = [x for x in mock('/__state')['db']['feed_purchases'] if x['feed_type'] == 'chicken_feed']
     check('feed: linked to the batch', len(f) == 1 and f[0]['batch_id'] == st['db']['chicken_batches'][0]['id'], json.dumps(f))
 
     # ---- offline: save feed with a photo
@@ -122,7 +155,7 @@ def live_tests(p, base):
     msg = pg.locator('.toast').last.inner_text()
     check('offline: saved on the phone', 'Saved on this phone' in msg, msg)
     check('offline: entry shows "Waiting to send"', pg.is_visible('.entries >> text=Waiting to send'))
-    check('offline: nothing reached the server yet', len(mock('/__state')['db']['feed_purchases']) == 1)
+    check('offline: nothing reached the server yet', len(mock('/__state')['db']['feed_purchases']) == 2)
 
     # change the unsent entry while still offline
     pg.click('li[data-table=feed_purchases] >> nth=0'); pg.click('[data-act=edit]'); pg.fill('input[name=bags]', '4'); save_form(pg)
@@ -173,6 +206,26 @@ def live_tests(p, base):
     sign_in(pg, 'aminu@test', 'password1')
     check('owner: dashboard shows', pg.is_visible('text=At a glance'))
     check('owner: card says "Goats alive now"', pg.is_visible('.kpi:has-text("Goats alive now")'))
+    check('owner: card says "Sheep alive now"', '5' in pg.inner_text('.kpi:has-text("Sheep alive now")'))
+
+    # v2.4: header fits every phone width (iPhone 16 Pro Max is 440 wide)
+    bad = []
+    for w in [440, 430, 414, 412, 393, 390, 375, 360, 320]:
+        pg.set_viewport_size({'width': w, 'height': 900}); pg.wait_for_timeout(150)
+        r = pg.evaluate('''() => { const b = document.querySelector('.top .brand').getBoundingClientRect(); const t = document.querySelector('.top-r').getBoundingClientRect();
+          const txt = [...document.querySelectorAll('.top .brand b, .top .brand small')].filter(e => e.offsetParent).map(e => e.getBoundingClientRect().right);
+          return { brandRight: Math.max(b.right, ...txt), chipsLeft: t.left, chipsRight: t.right, vw: innerWidth, sw: document.documentElement.scrollWidth, h: document.querySelector('.top').getBoundingClientRect().height }; }''')
+        if r['brandRight'] > r['chipsLeft'] + 0.5 or r['chipsRight'] > r['vw'] or r['sw'] > r['vw'] or r['h'] > 80: bad.append((w, r))
+    check('header: brand and buttons never overlap, 320–440px wide', not bad, bad)
+    pg.set_viewport_size({'width': 390, 'height': 844})
+
+    # v2.4: Goats & Sheep tab with a switch
+    pg.click('.bottom [data-tab=goats]'); pg.wait_for_selector('.herd-switch')
+    check('owner: Goats & Sheep tab opens on goats', pg.is_visible('.kpi:has-text("Goats alive now")'))
+    pg.click('.herd-switch [data-herd=sheep]'); pg.wait_for_timeout(200)
+    check('owner: switch shows sheep figures', '5' in pg.inner_text('.kpi:has-text("Sheep alive now")') and pg.is_visible('h3:has-text("Sheep records")'))
+    pg.click('.bottom [data-tab=spending]'); pg.wait_for_timeout(200)
+    check('owner: spending shows sheep and transport', '₦12,000' in pg.inner_text('.kpi:has(span:text-is("Transport"))') and pg.is_visible('.kpi:has-text("On sheep")'))
 
     # batch tracking
     pg.click('.bottom [data-tab=chickens]'); pg.wait_for_selector('text=Track a batch')
@@ -189,9 +242,13 @@ def live_tests(p, base):
     try:
         import openpyxl
         wb = openpyxl.load_workbook(path)
-        check('export: opens in a spreadsheet program, all sheets', wb.sheetnames == ['Summary', 'Bought chicks', 'Sold chickens', 'Chickens died', 'Feed bought', 'Other spending', 'Goats', 'Change history'], wb.sheetnames)
+        check('export: opens in a spreadsheet program, all sheets', wb.sheetnames == ['Summary', 'Bought chicks', 'Sold chickens', 'Chickens died', 'Feed bought', 'Other spending', 'Goats', 'Sheep', 'Change history'], wb.sheetnames)
         gs = wb['Goats']; hdr = [c.value for c in gs[1]]
         check('export: goats have Male and Female columns', gs.cell(2, hdr.index('Male') + 1).value == 2 and gs.cell(2, hdr.index('Female') + 1).value == 5)
+        ss = wb['Sheep']; sh_hdr = [c.value for c in ss[1]]
+        check('export: sheep sheet has Male and Female columns', ss.cell(2, sh_hdr.index('Male') + 1).value == 2 and ss.cell(2, sh_hdr.index('Female') + 1).value == 3)
+        summ = [str(c.value) for row in wb['Summary'].iter_rows() for c in row if c.value is not None]
+        check('export: summary lists sheep and transport', all(x in summ for x in ['   Sheep sales', '   Transport', 'Sheep alive now']), [x for x in summ if 'heep' in x or 'ransport' in x])
         fs = wb['Feed bought']; fh = [c.value for c in fs[1]]
         links = [fs.cell(r, fh.index('Receipt / photo') + 1).hyperlink for r in range(2, fs.max_row + 1)]
         check('export: receipt photo link included', any(l and '/storage/v1/object/sign/receipts/' in l.target for l in links))
@@ -229,6 +286,12 @@ def demo_tests(p, base):
     pg.click('.grid [data-kind=goat]'); pg.click('label.choice:has-text("Goats sold")')
     check('demo: last goat-sale price remembered', pg.input_value('input[name=price_each]') == '70,000', pg.input_value('input[name=price_each]'))
     pg.click('[data-act=close]')
+    pg.click('[data-act=switchview]'); pg.wait_for_selector('text=At a glance')
+    pg.click('.side [data-tab=goats]'); pg.click('.herd-switch [data-herd=sheep]'); pg.wait_for_timeout(200)
+    check('demo: sheep sample data shows on the Goats & Sheep tab', pg.is_visible('text=Sheep records') and pg.is_visible('.entries >> text=Sheep gave birth'))
+    pg.click('.side [data-tab=overview]'); pg.wait_for_timeout(200)
+    check('demo: chart and money cards include sheep', pg.is_visible('.legend >> text=Sheep') and pg.is_visible('.acard.a-sheep'))
+    pg.click('[data-act=switchview]'); pg.wait_for_selector('text=What do you want to record?')
     check('demo: worker home says "Goats alive now" with genders', 'Goats alive now' in pg.inner_text('.stat.a-goats') and 'male' in pg.inner_text('.stat.a-goats'))
     check('demo: no script errors', not errors, errors)
     browser.close()

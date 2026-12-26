@@ -38,7 +38,7 @@ test('batch summary: alive, profit, death rate', () => {
 });
 
 test('goats now uses all time; other figures use the period', () => {
-  const g = C.goatSummary(data.goats, '2026-12');
+  const g = C.herdSummary(data.goats, '2026-12');
   assert.equal(g.now, 11); assert.equal(g.born, 3); assert.equal(g.mothers, 2); assert.equal(g.sold, 2); assert.equal(g.soldMoney, 120000);
 });
 
@@ -94,8 +94,28 @@ test('goats by gender: unknowns stay unknown, period splits', () => {
     { id: 'b', record_type: 'birth', record_on: '2026-12-02', qty: 3, males: 1, females: 2, mothers: 2 },
     { id: 'c', record_type: 'sold', record_on: '2026-12-09', qty: 2, males: 2, females: 0, price_each: 1 },
   ];
-  assert.deepEqual(C.goatGenders(recs), { males: 0, females: 2, unknown: 9, now: 11 }, '1 male born, 2 sold: the extra male came from the not-recorded goats');
-  const g = C.goatSummary(recs, '2026-12');
+  assert.deepEqual(C.herdGenders(recs), { males: 0, females: 2, unknown: 9, now: 11 }, '1 male born, 2 sold: the extra male came from the not-recorded goats');
+  const g = C.herdSummary(recs, '2026-12');
   assert.deepEqual(g.bornBy, { m: 1, f: 2, u: 0 }); assert.deepEqual(g.soldBy, { m: 2, f: 0, u: 0 });
   assert.equal(g.now, 11); assert.equal(g.unknown, 9);
+});
+
+test('v2.4: sheep and transport in the money sums and the animal split', () => {
+  const d = {
+    ...data,
+    feed: [...data.feed, { bought_on: '2026-12-03', bags: 2, price_per_bag: 14000, feed_type: 'sheep_feed' }],
+    misc: [...data.misc, { spent_on: '2026-12-07', category: 'transport', for_animal: 'sheep', amount: 5000 }, { spent_on: '2026-12-07', category: 'transport', for_animal: 'general', amount: 2000 }],
+    sheep: [{ record_on: '2026-11-01', record_type: 'starting_count', qty: 6, males: 2, females: 4 }, { record_on: '2026-12-03', record_type: 'bought', qty: 2, price_each: 70000, males: 1, females: 1 }, { record_on: '2026-12-08', record_type: 'sold', qty: 1, price_each: 100000, males: 1, females: 0 }],
+  };
+  const m = C.moneySummary(d, '2026-12'), base = C.moneySummary(data, '2026-12');
+  assert.equal(m.sheepSales, 100000); assert.equal(m.spend.sheep_feed, 28000); assert.equal(m.spend.sheep_bought, 140000); assert.equal(m.spend.transport, 7000);
+  assert.equal(m.sheepFeedBags, 2); assert.equal(m.feedBags, base.feedBags + 2);
+  assert.equal(m.moneyIn, base.moneyIn + 100000); assert.equal(m.moneyOut, base.moneyOut + 28000 + 140000 + 7000);
+  const a = C.animalSplit(d, '2026-12');
+  assert.deepEqual(a.sheep, { moneyIn: 100000, moneyOut: 140000 + 28000 + 5000, misc: 5000, profit: 100000 - 173000 });
+  assert.equal(a.farm.moneyOut, 3000 + 2000, 'whole-farm transport is a shared cost');
+  assert.equal(a.total, m.profit, 'animal split adds up to the farm profit');
+  assert.equal(C.herdSummary(d.sheep, '2026-12').now, 7);
+  assert.equal(C.feedAnimal({ feed_type: 'sheep_feed' }), 'sheep');
+  assert.deepEqual(C.moneySummary(data, '2026-12').spend.sheep_bought, 0, 'data from before sheep still works');
 });

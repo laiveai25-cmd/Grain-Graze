@@ -16,7 +16,7 @@ Phone / laptop browser
 
 Supabase
  ├─ Auth: email + password logins
- ├─ Postgres: profiles, chicken_batches, chicken_sales, chicken_deaths, feed_purchases, misc_expenses, goat_records, change_log
+ ├─ Postgres: profiles, chicken_batches, chicken_sales, chicken_deaths, feed_purchases, misc_expenses, goat_records, sheep_records, change_log
  │   row-level security decides who sees and changes what; triggers stamp who/when and keep the change log
  ├─ Storage: private "receipts" bucket (photos)
  └─ Edge Function "staff": add a login / set a password (needs the secret key, so it can't be in the app)
@@ -55,10 +55,11 @@ Supabase
 
 Live errors are `DbError` with `status`, `code` (Postgres code, e.g. `23505`) and `offline` (request never reached the server). Token refresh runs once at a time (Supabase refresh tokens are single-use). With no signal the session is kept, never signed out.
 
-## Goats by gender (v2.1)
+## Goats and sheep by gender (v2.1, sheep v2.4)
 
 `goat_records.males` + `.females` = `qty` (database check). Both empty = entry from before v2.1 ("not recorded").
-`calc.goatGenders()` works out goats alive now by gender: if more males (or females) left than were recorded arriving, the extra came out of the not-recorded goats. The form checks deaths/sales against that (`kinds.js` → goat → `validate`).
+Sheep (`sheep_records`, v2.4) work the same way: both are made by `herdKind()` in `kinds.js` (only the words differ), and the dashboard's Goats & Sheep tab draws either with a switch (`S.herd`).
+`calc.herdGenders()` works out goats (or sheep) alive now by gender: if more males (or females) left than were recorded arriving, the extra came out of the not-recorded goats. The form checks deaths/sales against that (`kinds.js` → `herdKind` → `validate`).
 
 ## Batch tracking and batch costs (v2.1)
 
@@ -101,3 +102,7 @@ Database side: `is_member()` = active owner or worker; `is_owner()` = active own
 | `bash tests/db/run.sh` | applies every migration twice to a throwaway Postgres, then checks the security rules |
 | `python3 tests/e2e/run_e2e.py` | real browser against a fake Supabase: sign-in, recording, offline saving, sending, staff, demo |
 | `bash tests/run_all.sh` | all of the above |
+
+## Adding a table later (v2.4 note)
+
+A new table (like `sheep_records`) must be in `TABLES` (`js/core/farm.js`), the e2e mock (`tests/e2e/mock_supabase.py`) and a numbered migration. Also add it to `LATER_TABLES` in `js/data/supabase.js`, so that if the app is uploaded before the database update is run the table loads as empty instead of stopping the app.

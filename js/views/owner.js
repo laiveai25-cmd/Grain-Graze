@@ -1,7 +1,7 @@
-// Owner dashboard: Overview, Chickens, Goats, Spending, Entries and Staff tabs.
+// Owner dashboard: Overview, Chickens, Goats & Sheep, Spending, Entries and Staff tabs.
 import { S, render } from '../state.js';
 import { repo } from '../data/repo.js';
-import { moneySummary, animalSplit, goatSummary, sumWhere, inPeriod, lastMonths, lastWeeks, mondayOf, addDays } from '../core/calc.js';
+import { moneySummary, animalSplit, herdSummary, sumWhere, inPeriod, lastMonths, lastWeeks, mondayOf, addDays } from '../core/calc.js';
 import { KINDS, KIND_BY_TABLE, ANIMAL_LABEL, allEntries, dateKeys } from '../core/kinds.js';
 import { esc, naira, count, fmtDate, fmtWhen, fmtWeek, fmtMonth, fmtPeriod, plWord, todayStr, thisMonth, thisWeek } from '../core/format.js';
 import { app, $, closeSheet } from '../ui/dom.js';
@@ -20,7 +20,7 @@ const ICONS = {
 const TABS = {
   overview: { label: 'Overview', icon: ICONS.overview, draw: overview },
   chickens: { label: 'Chickens', icon: ILLUS('chicken'), draw: chickens },
-  goats: { label: 'Goats', icon: ILLUS('goat'), draw: goats },
+  goats: { label: 'Goats & Sheep', icon: ILLUS('goat'), draw: herds },
   spending: { label: 'Spending', icon: ILLUS('receipt'), draw: spending },
   entries: { label: 'Entries', icon: ICONS.entries, draw: entries, after: loadChangeLog },
   staff: { label: 'Staff', icon: ICONS.staff, draw: renderStaff },
@@ -54,26 +54,27 @@ export function renderOwner() {
 
 // ---- Overview
 function animalCards(split) {
-  const head = (key) => `<div class="acard-h">${ILLUS(key === 'general' ? 'receipt' : key === 'chickens' ? 'chicken' : 'goat')}<b>${ANIMAL_LABEL[key]}</b></div>`;
+  const ART = { general: 'receipt', chickens: 'chicken', goats: 'goat', sheep: 'sheep' };
+  const head = (key) => `<div class="acard-h">${ILLUS(ART[key])}<b>${ANIMAL_LABEL[key]}</b></div>`;
   const row = (label, v) => `<div class="arow"><span>${label}</span><b>${naira(v)}</b></div>`;
   const card = (key, x, note) => `<div class="acard a-${key}">${head(key)}${key === 'general'
-    ? `${row('Shared costs', x.moneyOut)}<p class="note">Electricity and other costs tagged "Whole farm". Not split between animals.</p>`
+    ? `${row('Shared costs', x.moneyOut)}<p class="note">Electricity, transport and other costs tagged "Whole farm". Not split between animals.</p>`
     : `${row('Money in', x.moneyIn)}${row('Money out', x.moneyOut)}
        <div class="arow total ${x.profit >= 0 ? 'pos-t' : 'neg-t'}"><span>${plWord(x.profit)}</span><b>${naira(Math.abs(x.profit))}</b></div><p class="note">${note}</p>`}</div>`;
-  return `<div class="acards">${card('chickens', split.chickens, 'Includes chicks, chicken feed and chicken medicine.')}${card('goats', split.goats, 'Includes goats bought, goat feed and goat medicine.')}${card('general', split.farm)}</div>
+  return `<div class="acards">${card('chickens', split.chickens, 'Includes chicks, chicken feed and chicken medicine.')}${card('goats', split.goats, 'Includes goats bought, goat feed and goat medicine.')}${card('sheep', split.sheep, 'Includes sheep bought, sheep feed and sheep medicine.')}${card('general', split.farm)}</div>
     <div class="farm-total ${split.total >= 0 ? 'good' : 'bad'}"><span>Whole farm, after shared costs</span><b>${plWord(split.total)} ${naira(Math.abs(split.total))}</b></div>`;
 }
 function trendSeries() {
   const keys = periodMode() === 'week' ? lastWeeks(mondayOf(todayStr()), 8) : lastMonths(thisMonth(), 6);
-  return keys.map((k) => { const sp = animalSplit(S.farm.bundle(), k); return { k, c: sp.chickens.profit, g: sp.goats.profit, t: sp.total }; });
+  return keys.map((k) => { const sp = animalSplit(S.farm.bundle(), k); return { k, c: sp.chickens.profit, g: sp.goats.profit, s: sp.sheep.profit, t: sp.total }; });
 }
-const SPEND_LABELS = { chicks: 'Chicks bought', chicken_feed: 'Chicken feed', goat_feed: 'Goat feed', medicine: 'Medicine', light_bulbs: 'Light bulbs', electricity: 'Electricity', other: 'Other', goats_bought: 'Goats bought' };
-const SPEND_ANIMAL = { chicks: 'chickens', chicken_feed: 'chickens', goat_feed: 'goats', goats_bought: 'goats' };
+const SPEND_LABELS = { chicks: 'Chicks bought', chicken_feed: 'Chicken feed', goat_feed: 'Goat feed', sheep_feed: 'Sheep feed', medicine: 'Medicine', light_bulbs: 'Light bulbs', electricity: 'Electricity', transport: 'Transport', other: 'Other', goats_bought: 'Goats bought', sheep_bought: 'Sheep bought' };
+const SPEND_ANIMAL = { chicks: 'chickens', chicken_feed: 'chickens', goat_feed: 'goats', goats_bought: 'goats', sheep_feed: 'sheep', sheep_bought: 'sheep' };
 const plKpi = (label, v, small) => kpi(`${plWord(v)}${label}`, naira(Math.abs(v)), small, v >= 0 ? 'good' : 'bad');
 
 function overview() {
-  const p = S.period, money = moneySummary(S.farm.bundle(), p), split = animalSplit(S.farm.bundle(), p), g = goatSummary(S.farm.data.goat_records, p);
-  const bags = { chicken_feed: money.chickenFeedBags, goat_feed: money.goatFeedBags };
+  const p = S.period, money = moneySummary(S.farm.bundle(), p), split = animalSplit(S.farm.bundle(), p), g = herdSummary(S.farm.data.goat_records, p), sh = herdSummary(S.farm.data.sheep_records, p);
+  const bags = { chicken_feed: money.chickenFeedBags, goat_feed: money.goatFeedBags, sheep_feed: money.sheepFeedBags };
   const maxSpend = Math.max(1, ...Object.values(money.spend));
   const unit = periodMode() === 'week' ? 'week' : 'month';
   const spendRows = Object.entries(money.spend).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).map(([k, v]) => `
@@ -81,13 +82,14 @@ function overview() {
   return `${pageHead('At a glance')}
     <div class="page-tools">${exportButton()}</div>
     <div class="kpis">
-      ${kpi('Money in', naira(money.moneyIn), `Chickens ${naira(money.chickSales)} · Goats ${naira(money.goatSales)}`)}
-      ${kpi('Money out', naira(money.moneyOut), 'Chicks, feed, goats and other spending')}
+      ${kpi('Money in', naira(money.moneyIn), `Chickens ${naira(money.chickSales)} · Goats ${naira(money.goatSales)} · Sheep ${naira(money.sheepSales)}`)}
+      ${kpi('Money out', naira(money.moneyOut), 'Chicks, feed, goats, sheep and other spending')}
       ${plKpi('', money.profit, 'Money in minus money out')}
       ${kpi('Chickens alive now', count(S.farm.chickensAlive()), `${S.farm.activeBatches().length} active batch(es)`, 'a-chickens')}
       ${kpi('Goats alive now', count(S.farm.goatsNow()), `${genderLine(g)}<br>${g.born} kids born · ${g.died} died`, 'a-goats')}
+      ${kpi('Sheep alive now', count(S.farm.sheepNow()), `${genderLine(sh)}<br>${sh.born} lambs born · ${sh.died} died`, 'a-sheep')}
     </div>
-    <section class="card"><h3>Chickens vs goats</h3>${animalCards(split)}</section>
+    <section class="card"><h3>Chickens, goats and sheep</h3>${animalCards(split)}</section>
     <div class="two">
       <section class="card"><h3>Profit or loss by ${unit === 'week' ? 'week (last 8)' : 'month (last 6)'}</h3>${trendChart(trendSeries(), unit)}</section>
       <section class="card"><h3>Where the money went</h3>${money.moneyOut ? spendRows : '<p class="muted">No spending recorded for this period.</p>'}</section>
@@ -138,21 +140,29 @@ function chickens() {
     </div>
     <section class="card"><h3>All batches</h3>${batchTable()}</section>`;
 }
-function goats() {
-  const p = S.period, g = goatSummary(S.farm.data.goat_records, p), split = animalSplit(S.farm.bundle(), p).goats, money = moneySummary(S.farm.bundle(), p);
-  const list = allEntries(S.farm).filter((e) => e.kind === 'goat' && inPeriod(e.date, p));
-  return `${pageHead('Goats')}
+const HERD_TABS = {
+  goats: { kind: 'goat', table: 'goat_records', One: 'Goat', Many: 'Goats', many: 'goats', young: 'kids', feedBags: 'goatFeedBags', feed: 'goat_feed' },
+  sheep: { kind: 'sheep', table: 'sheep_records', One: 'Sheep', Many: 'Sheep', many: 'sheep', young: 'lambs', feedBags: 'sheepFeedBags', feed: 'sheep_feed' },
+};
+/** Goats & Sheep tab: one switch at the top, the same figures for whichever herd is chosen. */
+function herds() {
+  const key = HERD_TABS[S.herd] ? S.herd : 'goats', h = HERD_TABS[key];
+  const p = S.period, g = herdSummary(S.farm.data[h.table], p), split = animalSplit(S.farm.bundle(), p)[key], money = moneySummary(S.farm.bundle(), p);
+  const list = allEntries(S.farm).filter((e) => e.kind === h.kind && inPeriod(e.date, p));
+  const sw = `<div class="herd-switch" role="group" aria-label="Goats or sheep">${Object.entries(HERD_TABS).map(([k, v]) => `<button class="a-${k}" data-act="herd" data-herd="${k}" aria-pressed="${k === key}">${v.Many}</button>`).join('')}</div>`;
+  return `${pageHead('Goats &amp; Sheep')}
+    ${sw}
     <div class="kpis">
-      ${kpi('Goats alive now', count(g.now), genderLine(g), 'a-goats')}
-      ${kpi('Gave birth', count(g.mothers), `${count(g.born)} kids born${g.born ? ` (${splitText(g.bornBy)})` : ''}`)}
+      ${kpi(`${h.Many} alive now`, count(g.now), genderLine(g), `a-${key}`)}
+      ${kpi('Gave birth', count(g.mothers), `${count(g.born)} ${h.young} born${g.born ? ` (${splitText(g.bornBy)})` : ''}`)}
       ${kpi('Died', count(g.died), splitText(g.diedBy))}
       ${kpi('Bought', count(g.bought), `${naira(g.boughtMoney)}${g.bought ? ` · ${splitText(g.boughtBy)}` : ''}`)}
       ${kpi('Sold', count(g.sold), `${naira(g.soldMoney)}${g.sold ? ` · ${splitText(g.soldBy)}` : ''}`)}
-      ${kpi('Goat feed bought', `${count(money.goatFeedBags)} bags`, naira(money.spend.goat_feed))}
+      ${kpi(`${h.One} feed bought`, `${count(money[h.feedBags])} bags`, naira(money.spend[h.feed]))}
       ${kpi('Medicine and other', naira(split.misc))}
-      ${plKpi(' on goats', split.profit, 'Sales minus goats bought, goat feed and medicine')}
+      ${plKpi(` on ${h.many}`, split.profit, `Sales minus ${h.many} bought, ${h.many === 'goats' ? 'goat' : 'sheep'} feed and medicine`)}
     </div>
-    <section class="card flush-b"><h3>Goat records</h3>${entryList(list)}</section>`;
+    <section class="card flush-b"><h3>${h.One} records</h3>${entryList(list)}</section>`;
 }
 function spending() {
   const p = S.period, money = moneySummary(S.farm.bundle(), p), split = animalSplit(S.farm.bundle(), p);
@@ -163,7 +173,9 @@ function spending() {
       ${kpi('Total spent', naira(money.moneyOut))}
       ${kpi('On chickens', naira(split.chickens.moneyOut), `Chicks ${naira(money.spend.chicks)} · Feed ${naira(money.spend.chicken_feed)}`, 'a-chickens')}
       ${kpi('On goats', naira(split.goats.moneyOut), `Goats ${naira(money.spend.goats_bought)} · Feed ${naira(money.spend.goat_feed)}`, 'a-goats')}
-      ${kpi('Whole farm', naira(split.farm.moneyOut), 'Electricity and shared costs')}
+      ${kpi('On sheep', naira(split.sheep.moneyOut), `Sheep ${naira(money.spend.sheep_bought)} · Feed ${naira(money.spend.sheep_feed)}`, 'a-sheep')}
+      ${kpi('Whole farm', naira(split.farm.moneyOut), 'Electricity, transport and shared costs')}
+      ${kpi('Transport', naira(money.spend.transport), 'All transport, for any animal')}
       ${kpi('Receipts attached', `${withReceipt} of ${list.length}`)}
     </div>
     <section class="card flush-b"><h3>Every payment</h3>${entryList(list)}</section>`;
@@ -206,6 +218,7 @@ async function loadChangeLog() {
 on('tab', (el) => { closeSheet(); S.tab = el.dataset.tab; render(); window.scrollTo(0, 0); });
 on('pmode', (el) => { const m = el.dataset.mode; S.period = m === 'all' ? '' : m === 'week' ? thisWeek() : thisMonth(); render(); });
 onChange('period', (el) => { S.period = el.value; render(); });
+on('herd', (el) => { S.herd = el.dataset.herd; render(); });
 onChange('trackbatch', (el) => { S.trackBatch = el.value; render(); });
 onChange('fwho', (el) => { S.entryFilter.who = el.value; render(); });
 onChange('fkind', (el) => { S.entryFilter.kind = el.value; render(); });

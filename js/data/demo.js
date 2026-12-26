@@ -6,7 +6,7 @@ import { uid } from '../core/format.js';
 import { compressImage, blobToDataUrl } from './images.js';
 import { seed, DEMO_USERS } from './demo-seed.js';
 
-const KEY = 'grain-graze-demo-v4', WHO = 'grain-graze-demo-user';
+const KEY = 'grain-graze-demo-v5', WHO = 'grain-graze-demo-user';
 
 export function DemoDB() {
   let store; try { store = JSON.parse(localStorage.getItem(KEY)); } catch (e) { store = null; }

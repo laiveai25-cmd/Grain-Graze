@@ -12,6 +12,7 @@ export const S = {
   tab: 'overview',        // owner dashboard tab
   entryFilter: { who: '', kind: '' },
   trackBatch: '',         // batch chosen in "Track a batch" (Chickens tab)
+  herd: 'goats',          // 'goats' | 'sheep': the switch on the Goats & Sheep tab
   form: null,             // the open entry form, see ui/form.js
   installEvt: null,       // Android "install app" prompt, when offered
 };

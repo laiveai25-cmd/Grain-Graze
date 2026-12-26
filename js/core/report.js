@@ -1,7 +1,7 @@
 // The Excel export's content: a Summary sheet, one sheet per kind of record, and the change history.
 // Pure (no DOM, no network): give it the farm, the people, the change log, the date range and receipt links.
 // Record sheets are built from the field lists in kinds.js, so a new kind of record is exported automatically.
-import { moneySummary, animalSplit, goatSummary, sumWhere, rangePeriod, inPeriod } from './calc.js';
+import { moneySummary, animalSplit, herdSummary, sumWhere, rangePeriod, inPeriod } from './calc.js';
 import { KINDS, KIND_BY_TABLE, labelOf } from './kinds.js';
 import { fmtDate, fmtWhen } from './format.js';
 import { excelDate, excelDateTime } from './xlsx.js';
@@ -48,10 +48,21 @@ export function recordSheet(kind, farm, people, range, links) {
   return { name: k.sheet || k.btn, rows: [header, ...body], cols: widths, freeze: true, filter: true };
 }
 
-/** Totals for the range, chickens vs goats, goats by gender, and every batch's whole life. */
+/** Goats or sheep: alive now and the period's events, by gender. */
+const herdRows = (Many, Young, g, bags) => [
+  head(Many, 'Total', 'Male', 'Female', 'Not recorded'),
+  [`${Many} alive now`, int(g.now), int(g.males), int(g.females), int(g.unknown)],
+  [`${Young} born in the period`, int(g.born), int(g.bornBy.m), int(g.bornBy.f), int(g.bornBy.u)],
+  ['Died in the period', int(g.died), int(g.diedBy.m), int(g.diedBy.f), int(g.diedBy.u)],
+  ['Bought in the period', int(g.bought), int(g.boughtBy.m), int(g.boughtBy.f), int(g.boughtBy.u)],
+  ['Sold in the period', int(g.sold), int(g.soldBy.m), int(g.soldBy.f), int(g.soldBy.u)],
+  [`${Many === 'Goats' ? 'Goat' : 'Sheep'} feed bags bought`, int(bags)],
+];
+
+/** Totals for the range, chickens vs goats vs sheep, goats and sheep by gender, and every batch's whole life. */
 export function summarySheet(farm, range, meta) {
   const p = rangePeriod(range.from, range.to), bundle = farm.bundle(), d = farm.data;
-  const m = moneySummary(bundle, p), a = animalSplit(bundle, p), g = goatSummary(d.goat_records, p);
+  const m = moneySummary(bundle, p), a = animalSplit(bundle, p), g = herdSummary(d.goat_records, p), sh = herdSummary(d.sheep_records, p);
   const plLabel = (v) => (v >= 0 ? 'Profit' : 'Loss');
   const rows = [
     [{ v: 'Grain-Graze records', s: 'title' }],
@@ -62,20 +73,25 @@ export function summarySheet(farm, range, meta) {
     ['Money in', { v: m.moneyIn, s: 'moneyBold' }],
     ['   Chicken sales', money(m.chickSales)],
     ['   Goat sales', money(m.goatSales)],
+    ['   Sheep sales', money(m.sheepSales)],
     ['Money out', { v: m.moneyOut, s: 'moneyBold' }],
     ['   Chicks bought', money(m.spend.chicks)],
     ['   Chicken feed', money(m.spend.chicken_feed)],
     ['   Goat feed', money(m.spend.goat_feed)],
+    ['   Sheep feed', money(m.spend.sheep_feed)],
     ['   Goats bought', money(m.spend.goats_bought)],
+    ['   Sheep bought', money(m.spend.sheep_bought)],
     ['   Medicine', money(m.spend.medicine)],
     ['   Light bulbs', money(m.spend.light_bulbs)],
     ['   Electricity', money(m.spend.electricity)],
+    ['   Transport', money(m.spend.transport)],
     ['   Other', money(m.spend.other)],
     [bold(plLabel(m.profit)), { v: m.profit, s: 'moneyBold' }],
     [],
-    head('Chickens vs goats', 'Money in', 'Money out', 'Profit / loss'),
+    head('Chickens, goats and sheep', 'Money in', 'Money out', 'Profit / loss'),
     ['Chickens', money(a.chickens.moneyIn), money(a.chickens.moneyOut), money(a.chickens.profit)],
     ['Goats', money(a.goats.moneyIn), money(a.goats.moneyOut), money(a.goats.profit)],
+    ['Sheep', money(a.sheep.moneyIn), money(a.sheep.moneyOut), money(a.sheep.profit)],
     ['Whole farm (shared costs)', null, money(a.farm.moneyOut), null],
     [bold('Farm total'), null, null, { v: a.total, s: 'moneyBold' }],
     [],
@@ -86,13 +102,9 @@ export function summarySheet(farm, range, meta) {
     ['Chicken feed bags bought', int(m.chickenFeedBags)],
     ['Chickens alive now', int(farm.chickensAlive())],
     [],
-    head('Goats', 'Total', 'Male', 'Female', 'Not recorded'),
-    ['Goats alive now', int(g.now), int(g.males), int(g.females), int(g.unknown)],
-    ['Kids born in the period', int(g.born), int(g.bornBy.m), int(g.bornBy.f), int(g.bornBy.u)],
-    ['Died in the period', int(g.died), int(g.diedBy.m), int(g.diedBy.f), int(g.diedBy.u)],
-    ['Bought in the period', int(g.bought), int(g.boughtBy.m), int(g.boughtBy.f), int(g.boughtBy.u)],
-    ['Sold in the period', int(g.sold), int(g.soldBy.m), int(g.soldBy.f), int(g.soldBy.u)],
-    ['Goat feed bags bought', int(m.goatFeedBags)],
+    ...herdRows('Goats', 'Kids', g, m.goatFeedBags),
+    [],
+    ...herdRows('Sheep', 'Lambs', sh, m.sheepFeedBags),
     [],
     head('Chicken batches (whole life)', 'Bought on', 'Status', 'Bought', 'Sold', 'Died', 'Alive', 'Paid for chicks', 'Feed & other linked', 'Sales', 'Profit / loss'),
     ...[...farm.summaries()].sort((x, y) => String(x.bought_on).localeCompare(String(y.bought_on))).map((s) => [

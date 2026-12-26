@@ -1,13 +1,34 @@
 # Changelog
 
 Newest first. Dates are when the change was made; "Deployed" is filled in when it goes live.
+Laive AI's own release numbers are shown in brackets where they differ (the 2.1.0 release is "v2.3" for Laive AI).
+
+## 2.4.0 — 2026-12-25 (requested by Aminu)
+
+**New**
+- **Sheep**, recorded exactly like goats: starting count, gave birth (how many ewes, male and female lambs), died, bought, sold; male/female required; the same checks (no more deaths or sales than sheep on the farm, by gender; mothers not more than the ewes). New table `sheep_records` with the same rules as goats.
+- **Record screen:** a 7th button, **Sheep**. On phones "Other spending" takes a full row so Goats and Sheep sit side by side on the last row. Home shows "Sheep alive now" by gender next to goats.
+- **Sheep feed** as a third feed type (money per animal). Spending can be "for Sheep".
+- **Transport** under Other spending, with Medicine, Light bulbs, Electricity and Other (for which animals, date, amount, details optional, receipt).
+- **Owner menu:** the Goats tab is now **Goats & Sheep**, with a Goats / Sheep switch at the top (the menu stays 6 tabs). Overview: "Sheep alive now" card, a Sheep money card, sheep bars in the profit chart, sheep feed/sheep bought/transport in "Where the money went". Spending tab: "On sheep" and "Transport" cards.
+- **Excel export:** a Sheep sheet; the Summary adds sheep sales, sheep feed, sheep bought, transport, a sheep row in the animal split and a Sheep section by gender.
+- Sheep colour: slate blue-grey (`--sheep #4E6E8E`, ink `#344C63`, tint `#E3EAF1`; contrast checked, AA). New drawing `illus/sheep.svg`.
+
+**Fixed**
+- **Header on big iPhones (iPhone 16 Pro Max, 440 px wide):** the name and the Password button stayed visible and pushed over the logo text. The header now gives way step by step (brand text shortens with "…", then the name, Password button and small line hide) at any width 320–760 px. Checked automatically at 9 widths.
+- The profit chart's hidden screen-reader table made the Overview page wider than the phone (a sideways shift on iPhones). Fixed in `.sr-only`.
+- If the app goes live before the database update, the missing sheep table loads as empty instead of stopping the app (`LATER_TABLES` in `js/data/supabase.js`).
+
+**Code:** goats and sheep share one record definition (`herdKind()` in `js/core/kinds.js`) and one set of sums (`calc.herdSummary`, `calc.herdGenders`, renamed from goatSummary/goatGenders). Phone cache `grain-graze-v7`. Demo data includes sheep and transport (demo store v5).
+
+**Database:** migration `0004_sheep_transport.sql`. For the live project, paste `supabase/paste/2026-12-25_v2.4_database_update.sql` (safe to re-run; it removes the old feed/spending choice rules whatever they are called and adds the new lists).
 
 ## 2.0.1 — 2026-12-11
 
 - If the app's files can't load, the page now says "The app could not start" after 20 seconds instead of showing the loading logo for ever (`index.html`, flag set in `js/main.js`).
 - Deploy note: the first v2.0 upload went through GitHub's file picker, which put every file in the top folder, so `js/main.js` returned 404. Upload folders by dragging them, or use github.dev (see README → Going live).
 
-## 2.1.0 — 2026-12-16 (requested by Aminu)
+## 2.1.0 [v2.3] — 2026-12-16 (requested by Aminu)
 
 **New**
 - **Track a batch** (Chickens tab, top): pick any batch from a drop-down (active first, then finished) and see its whole life: bought, sold, died, alive, death rate, age; chicks, feed and spending, sales, profit or loss; a "chickens alive" chart; and a timeline of everything linked to it. Tapping a batch anywhere opens the same report.

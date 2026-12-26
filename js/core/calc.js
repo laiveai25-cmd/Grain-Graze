@@ -84,17 +84,17 @@ export function aliveSeries(batch, sales, deaths) {
 }
 
 const ADDS = ['starting_count', 'birth', 'bought'], REMOVES = ['death', 'sold'];
-/** Has this goat entry got a male/female split? Entries made before v2.1 have none ("Not recorded"). */
+/** Has this goat/sheep entry got a male/female split? Goat entries made before v2.3 have none ("Not recorded"). */
 export const hasGender = (r) => r.males !== null && r.males !== undefined && r.females !== null && r.females !== undefined;
 /** Male / female / not-recorded numbers for one entry. */
 export const genderOf = (r) => (hasGender(r) ? { m: n(r.males), f: n(r.females), u: 0 } : { m: 0, f: 0, u: n(r.qty) });
 
 /**
- * Goats alive now split by gender (all time). Goats with no gender recorded stay "not recorded".
+ * Goats (or sheep) alive now split by gender (all time). Animals with no gender recorded stay "not recorded".
  * If more males (or females) left than were recorded arriving, the extra came out of the not-recorded goats.
  * `except` = an entry id to leave out (used when an entry is being changed).
  */
-export function goatGenders(records, except = null) {
+export function herdGenders(records, except = null) {
   let m = 0, f = 0, u = 0;
   for (const r of records || []) {
     if (r.id && r.id === except) continue;
@@ -108,8 +108,8 @@ export function goatGenders(records, except = null) {
   return { males: m, females: f, unknown: u, now: m + f + u };
 }
 
-/** Goats now = starting count + born + bought − died − sold (all time). The rest are for period p. */
-export function goatSummary(records, p) {
+/** Goats or sheep: alive now = starting count + born + bought − died − sold (all time). The rest are for period p. */
+export function herdSummary(records, p) {
   const ofType = (t) => (r) => r.record_type === t;
   const qty = (t, period) => sumWhere(records, { dateKey: 'record_on', p: period, keep: ofType(t) });
   const money = (t) => sumWhere(records, { dateKey: 'record_on', p, keep: ofType(t), value: qtyTimesPrice });
@@ -118,7 +118,7 @@ export function goatSummary(records, p) {
     f: sumWhere(records, { dateKey: 'record_on', p, keep: ofType(t), value: (r) => genderOf(r).f }),
     u: sumWhere(records, { dateKey: 'record_on', p, keep: ofType(t), value: (r) => genderOf(r).u }),
   });
-  const g = goatGenders(records);
+  const g = herdGenders(records);
   return {
     now: qty('starting_count', '') + qty('birth', '') + qty('bought', '') - qty('death', '') - qty('sold', ''),
     males: g.males, females: g.females, unknown: g.unknown,
@@ -130,44 +130,44 @@ export function goatSummary(records, p) {
 }
 
 /** Which animals a feed purchase is for. Older entries with no type count as chicken feed. */
-export const feedAnimal = (row) => (row.feed_type === 'goat_feed' ? 'goats' : 'chickens');
+export const feedAnimal = (row) => (row.feed_type === 'goat_feed' ? 'goats' : row.feed_type === 'sheep_feed' ? 'sheep' : 'chickens');
 
-/** Money in / money out for period p. `data` = { batches, sales, deaths?, feed, misc, goats }. */
+/** Money in / money out for period p. `data` = { batches, sales, deaths?, feed, misc, goats, sheep? }. */
 export function moneySummary(data, p) {
-  const { batches, sales, feed, misc, goats } = data;
+  const { batches, sales, feed, misc, goats, sheep = [] } = data;
   const chickSales = sumWhere(sales, { dateKey: 'sold_on', p, value: qtyTimesPrice });
-  const g = goatSummary(goats, p);
+  const g = herdSummary(goats, p), sh = herdSummary(sheep, p);
   const feedOf = (animal, value) => sumWhere(feed, { dateKey: 'bought_on', p, keep: (x) => feedAnimal(x) === animal, value });
   const feedMoney = (x) => n(x.bags) * n(x.price_per_bag), feedBags = (x) => n(x.bags);
   const miscBy = (c) => sumWhere(misc, { dateKey: 'spent_on', p, keep: (x) => x.category === c, value: (x) => n(x.amount) });
   const spend = {
     chicks: sumWhere(batches, { dateKey: 'bought_on', p, value: qtyTimesPrice }),
-    chicken_feed: feedOf('chickens', feedMoney), goat_feed: feedOf('goats', feedMoney),
-    medicine: miscBy('medicine'), light_bulbs: miscBy('light_bulbs'), electricity: miscBy('electricity'), other: miscBy('other'),
-    goats_bought: g.boughtMoney,
+    chicken_feed: feedOf('chickens', feedMoney), goat_feed: feedOf('goats', feedMoney), sheep_feed: feedOf('sheep', feedMoney),
+    medicine: miscBy('medicine'), light_bulbs: miscBy('light_bulbs'), electricity: miscBy('electricity'), transport: miscBy('transport'), other: miscBy('other'),
+    goats_bought: g.boughtMoney, sheep_bought: sh.boughtMoney,
   };
-  const chickenFeedBags = feedOf('chickens', feedBags), goatFeedBags = feedOf('goats', feedBags);
-  const moneyIn = chickSales + g.soldMoney;
+  const chickenFeedBags = feedOf('chickens', feedBags), goatFeedBags = feedOf('goats', feedBags), sheepFeedBags = feedOf('sheep', feedBags);
+  const moneyIn = chickSales + g.soldMoney + sh.soldMoney;
   const moneyOut = Object.values(spend).reduce((a, v) => a + v, 0);
-  return { chickSales, goatSales: g.soldMoney, moneyIn, spend, moneyOut, profit: moneyIn - moneyOut, chickenFeedBags, goatFeedBags, feedBags: chickenFeedBags + goatFeedBags };
+  return { chickSales, goatSales: g.soldMoney, sheepSales: sh.soldMoney, moneyIn, spend, moneyOut, profit: moneyIn - moneyOut, chickenFeedBags, goatFeedBags, sheepFeedBags, feedBags: chickenFeedBags + goatFeedBags + sheepFeedBags };
 }
 
 /** Other spending (medicine, bulbs, ...) tagged for one animal, or "general" for whole farm. */
 export const miscFor = (misc, animal, p) => sumWhere(misc, { dateKey: 'spent_on', p, keep: (x) => (x.for_animal || 'general') === animal, value: (x) => n(x.amount) });
 
 /**
- * Money split by animal. Chicken feed counts under chickens, goat feed under goats.
+ * Money split by animal. Chicken feed counts under chickens, goat feed under goats, sheep feed under sheep.
  * Spending tagged "Whole farm" stays on its own line and is never guessed onto an animal.
  */
 export function animalSplit(data, p) {
   const m = moneySummary(data, p);
-  const chickenMisc = miscFor(data.misc, 'chickens', p), goatMisc = miscFor(data.misc, 'goats', p);
+  const chickenMisc = miscFor(data.misc, 'chickens', p), goatMisc = miscFor(data.misc, 'goats', p), sheepMisc = miscFor(data.misc, 'sheep', p);
   const chickens = { moneyIn: m.chickSales, moneyOut: m.spend.chicks + m.spend.chicken_feed + chickenMisc, misc: chickenMisc };
   const goats = { moneyIn: m.goatSales, moneyOut: m.spend.goats_bought + m.spend.goat_feed + goatMisc, misc: goatMisc };
-  chickens.profit = chickens.moneyIn - chickens.moneyOut;
-  goats.profit = goats.moneyIn - goats.moneyOut;
+  const sheep = { moneyIn: m.sheepSales, moneyOut: m.spend.sheep_bought + m.spend.sheep_feed + sheepMisc, misc: sheepMisc };
+  for (const a of [chickens, goats, sheep]) a.profit = a.moneyIn - a.moneyOut;
   const farm = { moneyOut: miscFor(data.misc, 'general', p) };
-  return { chickens, goats, farm, total: chickens.profit + goats.profit - farm.moneyOut };
+  return { chickens, goats, sheep, farm, total: chickens.profit + goats.profit + sheep.profit - farm.moneyOut };
 }
 
 export function lastMonths(endMonth, howMany) {

@@ -1,30 +1,39 @@
 // THE LIST OF THINGS PEOPLE CAN RECORD.
 // Each entry ("kind") describes one database table: its form fields, rules, and how a row is shown in lists.
 // To add a new kind of record, read docs/ARCHITECTURE.md → "Adding a new kind of record".
-import { batchCode, batchSummary, feedAnimal, goatGenders, hasGender } from './calc.js';
+import { batchCode, batchSummary, feedAnimal, herdGenders, hasGender } from './calc.js';
 import { n, naira, count, fmtDate, labelText } from './format.js';
 
 export const REASONS = ['Sickness', 'Heat', 'Cold', 'Attacked by animal', 'Crushed / injured', 'Unknown', 'Other'];
-export const MISC_CATS = { medicine: 'Medicine', light_bulbs: 'Light bulbs', electricity: 'Electricity', other: 'Other' };
-export const FOR = { chickens: 'Chickens', goats: 'Goats', general: 'Whole farm' };
+export const MISC_CATS = { medicine: 'Medicine', light_bulbs: 'Light bulbs', electricity: 'Electricity', transport: 'Transport', other: 'Other' };
+/** Example shown in the "Details" label of Other spending, by category. */
+const DETAILS_HINT = { medicine: 'Details (e.g. name of medicine)', transport: 'Details (e.g. what was carried, from where)', light_bulbs: 'Details (e.g. how many bulbs)', electricity: 'Details (e.g. prepaid units)', other: 'Details' };
+export const FOR = { chickens: 'Chickens', goats: 'Goats', sheep: 'Sheep', general: 'Whole farm' };
 export const ANIMAL_LABEL = FOR;
-export const FEED_TYPES = { chicken_feed: 'Chicken feed', goat_feed: 'Goat feed' };
-export const GOAT_TYPES = { birth: 'Goats gave birth', death: 'Goat died', bought: 'Goats bought', sold: 'Goats sold', starting_count: 'Starting count' };
-// Gender questions for each goat event: [males label, females label]
-const GOAT_SEX = {
-  starting_count: ['Male goats on the farm now', 'Female goats on the farm now'],
-  birth: ['Male kids born', 'Female kids born'],
-  death: ['Male goats that died', 'Female goats that died'],
-  bought: ['Male goats bought', 'Female goats bought'],
-  sold: ['Male goats sold', 'Female goats sold'],
+export const FEED_TYPES = { chicken_feed: 'Chicken feed', goat_feed: 'Goat feed', sheep_feed: 'Sheep feed' };
+// Goats and sheep are recorded the same way. Only the words differ.
+const HERDS = {
+  goat: { one: 'goat', many: 'goats', One: 'Goat', Many: 'Goats', young: 'kids', mothersQ: 'How many goats gave birth?' },
+  sheep: { one: 'sheep', many: 'sheep', One: 'Sheep', Many: 'Sheep', young: 'lambs', mothersQ: 'How many ewes gave birth?' },
 };
-const goatWord = (k) => `${count(k)} goat${k === 1 ? '' : 's'}`;
+const herdTypes = (w) => ({ birth: `${w.Many} gave birth`, death: `${w.One} died`, bought: `${w.Many} bought`, sold: `${w.Many} sold`, starting_count: 'Starting count' });
+export const GOAT_TYPES = herdTypes(HERDS.goat);
+export const SHEEP_TYPES = herdTypes(HERDS.sheep);
+// Gender questions for each event: [males label, females label]
+const herdSex = (w) => ({
+  starting_count: [`Male ${w.many} on the farm now`, `Female ${w.many} on the farm now`],
+  birth: [`Male ${w.young} born`, `Female ${w.young} born`],
+  death: [`Male ${w.many} that died`, `Female ${w.many} that died`],
+  bought: [`Male ${w.many} bought`, `Female ${w.many} bought`],
+  sold: [`Male ${w.many} sold`, `Female ${w.many} sold`],
+});
+const herdWord = (w, k) => `${count(k)} ${k === 1 ? w.one : w.many}`;
+const MONEY_EVENTS = ['bought', 'sold'];
 /** "(1 male, 2 female)" or " · gender not recorded" for entries made before v2.1. */
 export const genderText = (r) => (hasGender(r) ? ` (${count(r.males)} male, ${count(r.females)} female)` : ' · gender not recorded');
 /** Optional link from chicken feed / chicken spending to one batch (so batch profit includes it). */
 const batchLink = (showIf) => ({ key: 'batch_id', label: 'For which batch? (optional)', exportLabel: 'Batch', type: 'batch', optional: true, keep: true, showIf });
 const batchNote = (r, farm) => (r.batch_id ? ` · Batch ${farm.batchName(r.batch_id)}` : '');
-const MONEY_GOAT = ['bought', 'sold'];
 
 // Fields shared by every kind
 const notes = (extra = {}) => ({ key: 'notes', label: 'Notes (optional)', type: 'textarea', ...extra });
@@ -39,6 +48,56 @@ function aliveCheck(v, old, farm, word) {
   if (old && old.batch_id === v.batch_id) alive += n(old.qty);
   if (n(v.qty) > alive) return `Batch ${b.batch_code} only has ${alive} chickens left. You can't record ${v.qty} ${word}.`;
   return '';
+}
+
+/** A herd kind (goats, sheep): starting count, births, deaths, bought, sold, with male/female split. */
+function herdKind(key, table, animal, art) {
+  const w = HERDS[key], types = herdTypes(w), sex = herdSex(w);
+  return {
+    table, art, animal, label: w.Many, btn: w.Many, date: 'record_on', rememberBy: 'record_type',
+    fields: [
+      { key: 'record_type', label: 'What happened?', type: 'choice', options: types, req: true, keep: true },
+      { key: 'record_on', label: 'Date', type: 'date', req: true },
+      { key: 'mothers', label: w.mothersQ, exportLabel: 'Mothers', type: 'int', req: true, showIf: (v) => v.record_type === 'birth' },
+      { key: 'males', label: (v) => (sex[v.record_type] || ['Male'])[0], exportLabel: 'Male', type: 'count', req: true, showIf: (v) => !!v.record_type },
+      { key: 'females', label: (v) => (sex[v.record_type] || ['', 'Female'])[1], exportLabel: 'Female', type: 'count', req: true, showIf: (v) => !!v.record_type },
+      { key: '_herd', type: 'info', showIf: (v) => !!v.record_type, html: (v) => `Total: <b>${herdWord(w, n(v.males) + n(v.females))}</b>` },
+      { key: 'price_each', label: `Price for each ${w.one} (₦)`, type: 'money', req: true, showIf: (v) => MONEY_EVENTS.includes(v.record_type) },
+      { key: '_total', type: 'total', text: 'Total', calc: (v) => ((n(v.males) + n(v.females)) || n(v.qty)) * n(v.price_each), showIf: (v) => MONEY_EVENTS.includes(v.record_type) },
+      notes({ showIf: (v) => !!v.record_type }), photo(undefined, { showIf: (v) => !!v.record_type }),
+    ],
+    exportExtra: [{ after: 'females', header: w.Many, cell: (r) => ({ v: Number(r.qty) || 0, s: 'int' }) }, { after: 'females', header: 'Gender', cell: (r) => (hasGender(r) ? '' : 'Not recorded') }],
+    /** qty is not asked: it is males + females. */
+    derive: (v) => { if (v.males !== null && v.males !== '' && v.females !== null && v.females !== '') v.qty = Number(v.males) + Number(v.females); },
+    before: (v) => { if (v.record_type !== 'birth') v.mothers = null; if (!MONEY_EVENTS.includes(v.record_type)) v.price_each = null; },
+    validate(v, old, farm) {
+      if (n(v.qty) < 1) return `Enter at least one male or female ${w.one}.`;
+      const records = farm.data[table];
+      if (v.record_type === 'starting_count') {
+        const ex = records.find((r) => r.record_type === 'starting_count' && (!old || r.id !== old.id));
+        if (ex) return `The starting count was already recorded on ${fmtDate(ex.record_on)}. Use “gave birth”, “bought”, “died” or “sold” instead.`;
+      }
+      // Animals on the farm without this entry (so changing an entry doesn't count it twice).
+      const pool = herdGenders(records, old && old.id);
+      if (['death', 'sold'].includes(v.record_type)) {
+        if (n(v.qty) > pool.now) return `There are only ${herdWord(w, pool.now)} recorded. Check the number.`;
+        // Animals with no gender recorded can count as either.
+        const extra = Math.max(0, n(v.males) - pool.males) + Math.max(0, n(v.females) - pool.females);
+        if (extra > pool.unknown) return `Only ${count(pool.males)} male and ${count(pool.females)} female ${w.many} are recorded${pool.unknown ? ` (plus ${count(pool.unknown)} with no gender recorded)` : ''}. Check the numbers.`;
+      }
+      // Mothers are females already on the farm.
+      if (v.record_type === 'birth' && n(v.mothers) > pool.females + pool.unknown) return `More mothers than female ${w.many} on the farm. Check the number.`;
+      return '';
+    },
+    describe(r) {
+      const t = r.record_type, g = genderText(r);
+      if (t === 'birth') return { title: types.birth, detail: `${count(r.mothers)} gave birth · ${count(r.qty)} ${w.young} born${g}`, amount: 0, dir: 'none' };
+      if (t === 'death') return { title: types.death, detail: `${count(r.qty)} died${g}`, amount: 0, dir: 'none' };
+      if (t === 'starting_count') return { title: `${w.Many} counted (start)`, detail: `${herdWord(w, n(r.qty))}${g}`, amount: 0, dir: 'none' };
+      if (t === 'bought') return { title: types.bought, detail: `${count(r.qty)} × ${naira(r.price_each)}${g}`, amount: n(r.qty) * n(r.price_each), dir: 'out' };
+      return { title: types.sold, detail: `${count(r.qty)} × ${naira(r.price_each)}${g}`, amount: n(r.qty) * n(r.price_each), dir: 'in' };
+    },
+  };
 }
 
 export const KINDS = {
@@ -119,57 +178,14 @@ export const KINDS = {
       batchLink((v) => v.for_animal === 'chickens'),
       { key: 'spent_on', label: 'Date', type: 'date', req: true },
       { key: 'amount', label: 'Amount paid (₦)', type: 'money', req: true },
-      { key: 'description', label: 'Details (e.g. name of medicine)', exportLabel: 'Details', type: 'text', reqIf: (v) => v.category === 'other' },
+      { key: 'description', label: (v) => DETAILS_HINT[v.category] || 'Details', exportLabel: 'Details', type: 'text', reqIf: (v) => v.category === 'other' },
       photo(),
     ],
     describe: (r, farm) => ({ title: MISC_CATS[r.category] || 'Spending', detail: `${FOR[r.for_animal] || ''}${batchNote(r, farm)}${r.description ? ' · ' + r.description : ''}`, amount: n(r.amount), dir: 'out' }),
   },
 
-  goat: {
-    table: 'goat_records', art: 'goat', animal: 'goats', label: 'Goats', btn: 'Goats', date: 'record_on', rememberBy: 'record_type',
-    fields: [
-      { key: 'record_type', label: 'What happened?', type: 'choice', options: GOAT_TYPES, req: true, keep: true },
-      { key: 'record_on', label: 'Date', type: 'date', req: true },
-      { key: 'mothers', label: 'How many goats gave birth?', exportLabel: 'Mothers', type: 'int', req: true, showIf: (v) => v.record_type === 'birth' },
-      { key: 'males', label: (v) => (GOAT_SEX[v.record_type] || ['Male'])[0], exportLabel: 'Male', type: 'count', req: true, showIf: (v) => !!v.record_type },
-      { key: 'females', label: (v) => (GOAT_SEX[v.record_type] || ['', 'Female'])[1], exportLabel: 'Female', type: 'count', req: true, showIf: (v) => !!v.record_type },
-      { key: '_goats', type: 'info', showIf: (v) => !!v.record_type, html: (v) => `Total: <b>${goatWord(n(v.males) + n(v.females))}</b>` },
-      { key: 'price_each', label: 'Price for each goat (₦)', type: 'money', req: true, showIf: (v) => MONEY_GOAT.includes(v.record_type) },
-      { key: '_total', type: 'total', text: 'Total', calc: (v) => ((n(v.males) + n(v.females)) || n(v.qty)) * n(v.price_each), showIf: (v) => MONEY_GOAT.includes(v.record_type) },
-      notes({ showIf: (v) => !!v.record_type }), photo(undefined, { showIf: (v) => !!v.record_type }),
-    ],
-    exportExtra: [{ after: 'females', header: 'Goats', cell: (r) => ({ v: Number(r.qty) || 0, s: 'int' }) }, { after: 'females', header: 'Gender', cell: (r) => (hasGender(r) ? '' : 'Not recorded') }],
-    /** qty is not asked: it is males + females. */
-    derive: (v) => { if (v.males !== null && v.males !== '' && v.females !== null && v.females !== '') v.qty = Number(v.males) + Number(v.females); },
-    before: (v) => { if (v.record_type !== 'birth') v.mothers = null; if (!MONEY_GOAT.includes(v.record_type)) v.price_each = null; },
-    validate(v, old, farm) {
-      if (n(v.qty) < 1) return 'Enter at least one male or female goat.';
-      const records = farm.data.goat_records;
-      if (v.record_type === 'starting_count') {
-        const ex = records.find((r) => r.record_type === 'starting_count' && (!old || r.id !== old.id));
-        if (ex) return `The starting count was already recorded on ${fmtDate(ex.record_on)}. Use “gave birth”, “bought”, “died” or “sold” instead.`;
-      }
-      // Goats on the farm without this entry (so changing an entry doesn't count it twice).
-      const pool = goatGenders(records, old && old.id);
-      if (['death', 'sold'].includes(v.record_type)) {
-        if (n(v.qty) > pool.now) return `There are only ${goatWord(pool.now)} recorded. Check the number.`;
-        // Goats with no gender recorded can count as either.
-        const extra = Math.max(0, n(v.males) - pool.males) + Math.max(0, n(v.females) - pool.females);
-        if (extra > pool.unknown) return `Only ${count(pool.males)} male and ${count(pool.females)} female goats are recorded${pool.unknown ? ` (plus ${count(pool.unknown)} with no gender recorded)` : ''}. Check the numbers.`;
-      }
-      // Mothers are female goats already on the farm.
-      if (v.record_type === 'birth' && n(v.mothers) > pool.females + pool.unknown) return 'More mothers than female goats on the farm. Check the number.';
-      return '';
-    },
-    describe(r) {
-      const t = r.record_type, g = genderText(r);
-      if (t === 'birth') return { title: 'Goats gave birth', detail: `${count(r.mothers)} gave birth · ${count(r.qty)} kids born${g}`, amount: 0, dir: 'none' };
-      if (t === 'death') return { title: 'Goat died', detail: `${count(r.qty)} died${g}`, amount: 0, dir: 'none' };
-      if (t === 'starting_count') return { title: 'Goats counted (start)', detail: `${goatWord(n(r.qty))}${g}`, amount: 0, dir: 'none' };
-      if (t === 'bought') return { title: 'Goats bought', detail: `${count(r.qty)} × ${naira(r.price_each)}${g}`, amount: n(r.qty) * n(r.price_each), dir: 'out' };
-      return { title: 'Goats sold', detail: `${count(r.qty)} × ${naira(r.price_each)}${g}`, amount: n(r.qty) * n(r.price_each), dir: 'in' };
-    },
-  },
+  goat: herdKind('goat', 'goat_records', 'goats', 'goat'),
+  sheep: herdKind('sheep', 'sheep_records', 'sheep', 'sheep'),
 };
 
 export const KIND_BY_TABLE = Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [v.table, k]));

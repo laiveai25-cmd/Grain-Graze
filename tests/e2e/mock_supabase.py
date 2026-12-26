@@ -10,7 +10,7 @@ import json, re, sys, uuid, time, threading
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, unquote
 
-TABLES = ['chicken_batches', 'chicken_sales', 'chicken_deaths', 'feed_purchases', 'misc_expenses', 'goat_records']
+TABLES = ['chicken_batches', 'chicken_sales', 'chicken_deaths', 'feed_purchases', 'misc_expenses', 'goat_records', 'sheep_records']
 LOCK = threading.Lock()
 
 

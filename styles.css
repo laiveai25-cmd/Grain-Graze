@@ -8,6 +8,7 @@
   /* shared meanings (same in both Grain-Graze systems) */
   --chicken: #E0A100; --chicken-ink: #8A5A00; --chicken-tint: #FFF1CC;
   --goat: #9A6233; --goat-ink: #7A4A2A; --goat-tint: #F3E6DA;
+  --sheep: #4E6E8E; --sheep-ink: #344C63; --sheep-tint: #E3EAF1; /* v2.4: slate blue-grey */
   --profit: #276B2B; --profit-tint: #E3F4DE; --loss: #B71C1C; --loss-tint: #FBE4E1;
   /* shape and space */
   --radius-sm: 8px; --radius-md: 14px; --radius-lg: 22px; --radius-pill: 999px;
@@ -25,7 +26,10 @@ h1, h2, h3 { margin: 0; line-height: 1.2; font-family: var(--font-display); font
 small { font-size: 13px; line-height: 18px; }
 .muted { color: var(--ink-muted); }
 .small { font-size: 14px; }
-.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* Hidden on screen, read by screen readers. A table ignores width:1px, so it is made a block too:
+   before v2.4 the chart's hidden table made the Overview page wider than a phone, which iPhones show as a sideways shift. */
+.sr-only { position: absolute; left: 0; top: 0; width: 1px; height: 1px; padding: 0; margin: -1px; border: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
+table.sr-only { display: block; }
 button { font: inherit; cursor: pointer; color: inherit; }
 img { display: block; }
 .link { background: none; border: 0; color: var(--leaf-700); text-decoration: underline; padding: 8px 0; font-weight: 600; }
@@ -40,8 +44,9 @@ img { display: block; }
 
 /* brand + header */
 .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.brand > div { min-width: 0; }
 .brand img { border-radius: 10px; background: var(--surface-raised); flex: none; }
-.brand b { display: block; font-family: var(--font-display); font-weight: 600; font-size: 18px; line-height: 22px; white-space: nowrap; }
+.brand b { display: block; font-family: var(--font-display); font-weight: 600; font-size: 18px; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .brand small { color: var(--ink-muted); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .top { position: sticky; top: 0; z-index: 10; display: flex; justify-content: space-between; align-items: center; gap: var(--space-3);
   padding: 10px var(--space-4); padding-top: max(10px, env(safe-area-inset-top)); background: var(--leaf-900); color: var(--on-primary); }
@@ -49,7 +54,6 @@ img { display: block; }
 .top-r { display: flex; align-items: center; gap: var(--space-2); flex: none; }
 .me { font-size: 14px; opacity: .9; }
 .chip { border: 1.5px solid rgba(255,255,255,.55); background: transparent; color: var(--on-primary); border-radius: var(--radius-pill); padding: 6px 14px; font-size: 14px; font-weight: 600; min-height: 36px; }
-@media (max-width: 420px) { .me { display: none; } .brand small { max-width: 150px; } }
 .demo-bar { background: var(--sun-tint); color: var(--ink); text-align: center; font-size: 14px; padding: 6px; }
 .demo-bar .link { color: var(--ink); margin-left: 8px; padding: 0; }
 .offline { background: var(--loss-tint); color: var(--loss); text-align: center; font-size: 14px; font-weight: 600; padding: 6px; }
@@ -111,6 +115,7 @@ img { display: block; }
 .stat b { font-size: 28px; line-height: 32px; font-variant-numeric: tabular-nums; }
 .stat.a-chickens { background: var(--chicken-tint); } .stat.a-chickens span { color: var(--chicken-ink); }
 .stat.a-goats { background: var(--goat-tint); } .stat.a-goats span { color: var(--goat-ink); }
+.stat.a-sheep { background: var(--sheep-tint); } .stat.a-sheep span { color: var(--sheep-ink); }
 
 /* record tiles */
 .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
@@ -119,9 +124,10 @@ img { display: block; }
   font-size: 16px; font-weight: 700; color: var(--ink); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2); padding: var(--space-3) var(--space-2); }
 .tile:active { border-color: var(--leaf-700); background: var(--mint); }
 .tile-art { width: 56px; height: 56px; }
-.tile.a-chickens .tile-art, .tile.a-goats .tile-art, .tile.a-general .tile-art { border-radius: 50%; padding: 4px; }
+.tile.a-chickens .tile-art, .tile.a-goats .tile-art, .tile.a-sheep .tile-art, .tile.a-general .tile-art { border-radius: 50%; padding: 4px; }
 .tile.a-chickens .tile-art { background: var(--chicken-tint); }
 .tile.a-goats .tile-art { background: var(--goat-tint); }
+.tile.a-sheep .tile-art { background: var(--sheep-tint); }
 .tile.a-general .tile-art { background: var(--mint); }
 
 /* owner shell: side menu on wide screens, bottom bar on phones */
@@ -172,17 +178,20 @@ select.month, .filters select { width: auto; margin-top: 0; min-height: 44px; fo
 .kpi.bad { background: var(--loss-tint); } .kpi.bad span, .kpi.bad b { color: var(--loss); } .kpi.bad span { font-weight: 700; }
 .kpi.a-chickens { box-shadow: inset 0 4px 0 var(--chicken), var(--shadow-card); }
 .kpi.a-goats { box-shadow: inset 0 4px 0 var(--goat), var(--shadow-card); }
+.kpi.a-sheep { box-shadow: inset 0 4px 0 var(--sheep), var(--shadow-card); }
 
-/* chickens vs goats */
+/* chickens vs goats vs sheep */
 .acards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--space-3); }
 .acard { border-radius: var(--radius-md); padding: var(--space-3) var(--space-4); }
 .acard.a-chickens { background: var(--chicken-tint); }
 .acard.a-goats { background: var(--goat-tint); }
+.acard.a-sheep { background: var(--sheep-tint); }
 .acard.a-general { background: var(--surface); border: 1px dashed var(--line); }
 .acard-h { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); font-size: 17px; }
 .acard-h img { width: 36px; height: 36px; }
 .acard.a-chickens .acard-h b { color: var(--chicken-ink); }
 .acard.a-goats .acard-h b { color: var(--goat-ink); }
+.acard.a-sheep .acard-h b { color: var(--sheep-ink); }
 .arow { display: flex; justify-content: space-between; gap: var(--space-2); padding: 4px 0; font-variant-numeric: tabular-nums; }
 .arow.total { border-top: 1px solid rgba(31,42,28,.12); margin-top: 4px; padding-top: 8px; font-weight: 700; }
 .farm-total { margin-top: var(--space-3); border-radius: var(--radius-md); padding: var(--space-3) var(--space-4); display: flex; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; font-size: 14px; }
@@ -195,6 +204,7 @@ select.month, .filters select { width: auto; margin-top: 0; min-height: 44px; fo
 .chart svg { width: 100%; height: auto; display: block; }
 .chart .b-chicken, .sw.b-chicken { fill: var(--chicken); background: var(--chicken); }
 .chart .b-goat, .sw.b-goat { fill: var(--goat); background: var(--goat); }
+.chart .b-sheep, .sw.b-sheep { fill: var(--sheep); background: var(--sheep); }
 .chart .zero { stroke: #A9B3A4; stroke-width: 1; }
 .chart .axis { font-size: 12px; fill: var(--ink-muted); font-family: var(--font-sans); }
 .chart .bar { cursor: pointer; transition: opacity .15s; }
@@ -211,6 +221,7 @@ select.month, .filters select { width: auto; margin-top: 0; min-height: 44px; fo
 .hbar-t i { display: block; height: 100%; background: var(--leaf); border-radius: 0 4px 4px 0; }
 .hbar-t i.h-chickens { background: var(--chicken); }
 .hbar-t i.h-goats { background: var(--goat); }
+.hbar-t i.h-sheep { background: var(--sheep); }
 
 /* tables */
 .tscroll { overflow-x: auto; }
@@ -239,13 +250,14 @@ select.month, .filters select { width: auto; margin-top: 0; min-height: 44px; fo
 .entries li:active, .entries li:hover { background: var(--surface); }
 .eico { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; flex: none; }
 .eico img { width: 32px; height: 32px; }
-.eico.a-chickens { background: var(--chicken-tint); } .eico.a-goats { background: var(--goat-tint); } .eico.a-general { background: var(--mint); }
+.eico.a-chickens { background: var(--chicken-tint); } .eico.a-goats { background: var(--goat-tint); } .eico.a-sheep { background: var(--sheep-tint); } .eico.a-general { background: var(--mint); }
 .emain { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .emain b { font-size: 16px; }
 .emain small { overflow: hidden; text-overflow: ellipsis; }
 .atag { display: inline-block; font-size: 12px; font-weight: 700; padding: 0 8px; border-radius: var(--radius-pill); margin-right: 4px; line-height: 18px; }
 .atag.a-chickens { background: var(--chicken-tint); color: var(--chicken-ink); }
 .atag.a-goats { background: var(--goat-tint); color: var(--goat-ink); }
+.atag.a-sheep { background: var(--sheep-tint); color: var(--sheep-ink); }
 .atag.a-general { background: var(--mint); color: var(--leaf-900); }
 .eamt { font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .eamt.in { color: var(--profit); }
@@ -322,7 +334,6 @@ input:focus, select:focus, textarea:focus { outline: 3px solid var(--sun); outli
 
 /* owner's view switch in the header */
 .chip.switch { background: var(--sun); border-color: var(--sun); color: var(--ink); }
-@media (max-width: 420px) { .top .brand small { display: none; } }
 
 /* ---- Offline saving and staff (added in v2.0) ---- */
 .offline.wait { background: var(--sun-tint); color: var(--ink); }
@@ -334,7 +345,18 @@ input:focus, select:focus, textarea:focus { outline: 3px solid var(--sun); outli
 .page-head .btn { align-self: flex-start; }
 @media (max-width: 420px) { .bottom button { font-size: 11px; } .ni { width: 38px; } }
 .acct-foot { display: none; text-align: center; font-size: 13px; color: var(--ink-muted); margin: var(--space-6) 0 var(--space-2); }
-@media (max-width: 420px) { .pw-chip { display: none; } .acct-foot { display: block; } }
+/* v2.4: header fits every phone width. The brand gives way first (its text shortens with "…"),
+   then the name, the Password button and the small line hide as the screen gets narrower.
+   The old 420px breakpoint missed big phones such as the iPhone 16 Pro Max (440px). */
+.top { padding-left: max(var(--space-4), env(safe-area-inset-left)); padding-right: max(var(--space-4), env(safe-area-inset-right)); }
+.top .brand { flex: 1 1 auto; overflow: hidden; }
+.top-r .chip { flex: none; white-space: nowrap; }
+.me { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 160px; }
+@media (max-width: 760px) { .me { display: none; } }
+@media (max-width: 620px) { .pw-chip { display: none; } .acct-foot { display: block; } }
+@media (max-width: 520px) { .top .brand small { display: none; } }
+@media (max-width: 400px) { .top { gap: var(--space-2); } .top-r { gap: 6px; } .top-r .chip { padding: 6px 10px; } .brand b { font-size: 16px; } }
+@media (max-width: 340px) { .brand img { width: 34px; height: 34px; } }
 
 /* ---- v2.1: goat gender, batch tracking, export ---- */
 .stat small { display: block; font-size: 12px; color: var(--ink-muted); margin-top: 2px; }
@@ -352,3 +374,17 @@ input:focus, select:focus, textarea:focus { outline: 3px solid var(--sun); outli
 .quick.picks { margin-bottom: var(--space-4); }
 .two-dates { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
 .page-tools { display: flex; justify-content: flex-end; margin: calc(-1 * var(--space-2)) 0 var(--space-4); }
+
+/* ---- v2.4: sheep, 7 record buttons ---- */
+/* Phone (2 across): Other spending takes a full row, so Goats and Sheep sit side by side at the bottom.
+   Wider (3 across): Other spending moves to the end, full width. */
+.tile[data-kind="misc"] { grid-column: 1 / -1; min-height: 88px; flex-direction: row; }
+@media (min-width: 560px) { .tile[data-kind="misc"] { order: 9; } }
+.stats3 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+.stats3 .stat:first-child { grid-column: 1 / -1; }
+@media (min-width: 560px) { .stats3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } .stats3 .stat:first-child { grid-column: auto; } }
+.herd-switch { display: inline-flex; background: var(--surface-raised); border: 1.5px solid var(--line); border-radius: var(--radius-pill); padding: 3px; gap: 3px; margin-bottom: var(--space-4); }
+.herd-switch button { border: 0; background: transparent; border-radius: var(--radius-pill); padding: 8px 20px; min-height: 40px; font-weight: 700; font-size: 15px; color: var(--ink-muted); }
+.herd-switch button[aria-pressed="true"].a-goats { background: var(--goat-tint); color: var(--goat-ink); }
+.herd-switch button[aria-pressed="true"].a-sheep { background: var(--sheep-tint); color: var(--sheep-ink); }
+.bottom button > span:last-child { text-align: center; }

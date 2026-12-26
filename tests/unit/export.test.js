@@ -32,7 +32,7 @@ const range = { from: '2026-12-01', to: '2026-12-31' };
 
 test('report: summary first, one sheet per kind, change history last; only the date range', () => {
   const sheets = buildReport({ farm, people, log: [], range, links: { '2026-12/r.jpg': 'https://x.test/r?token=1&a=2' }, meta: { at: '2026-12-16T10:00:00Z', by: 'Aminu' } });
-  assert.deepEqual(sheets.map((s) => s.name), ['Summary', 'Bought chicks', 'Sold chickens', 'Chickens died', 'Feed bought', 'Other spending', 'Goats', 'Change history']);
+  assert.deepEqual(sheets.map((s) => s.name), ['Summary', 'Bought chicks', 'Sold chickens', 'Chickens died', 'Feed bought', 'Other spending', 'Goats', 'Sheep', 'Change history']);
   const sales = sheets[2];
   assert.equal(sales.rows.length, 2, 'header + the one December sale');
   assert.equal(sales.rows[1][0].v, excelDate('2026-12-05'));
@@ -45,7 +45,7 @@ test('report: summary first, one sheet per kind, change history last; only the d
 test('xlsx: valid parts, escaped text, hyperlink relationship, safe sheet names', () => {
   const sheets = buildReport({ farm, people, log: [], range, links: { '2026-12/r.jpg': 'https://x.test/r?token=1&a=2' }, meta: { at: '2026-12-16T10:00:00Z', by: 'Aminu' } });
   const files = unzip(makeXlsx(sheets));
-  for (const part of ['[Content_Types].xml', '_rels/.rels', 'xl/workbook.xml', 'xl/styles.xml', 'xl/worksheets/sheet1.xml', 'xl/worksheets/sheet8.xml']) assert.ok(files[part], part);
+  for (const part of ['[Content_Types].xml', '_rels/.rels', 'xl/workbook.xml', 'xl/styles.xml', 'xl/worksheets/sheet1.xml', 'xl/worksheets/sheet9.xml']) assert.ok(files[part], part);
   assert.match(files['xl/worksheets/sheet3.xml'], /Mama &amp; Sons &lt;Kawo&gt;/);
   assert.match(files['xl/worksheets/_rels/sheet3.xml.rels'], /Target="https:\/\/x\.test\/r\?token=1&amp;a=2" TargetMode="External"/);
   assert.equal(sheetName('a/b:c*d?e[f]g\\h-very-long-name-over-31-chars'), 'a b c d e f g h-very-long-name-');

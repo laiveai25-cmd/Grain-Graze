@@ -1,18 +1,18 @@
 # Grain-Graze Agricultural & Consultancy LTD — farm records app
 
-A phone app (PWA) for Bashir to record chickens, goats, feed and spending, and a dashboard for Aminu to see everything. Built by Laive AI.
+A phone app (PWA) for Bashir to record chickens, goats, sheep, feed and spending, and a dashboard for Aminu to see everything. Built by Laive AI.
 
-No build step and no outside libraries: plain HTML, CSS and JavaScript modules. Hosted on Vercel, data in Supabase. Version 2.1 (see `CHANGELOG.md`).
+No build step and no outside libraries: plain HTML, CSS and JavaScript modules. Hosted on Vercel, data in Supabase. Version 2.4 (see `CHANGELOG.md`).
 
 ## Look and feel
 
-The app uses **Design System A: Fresh & Trusted Farm** (green-led, soft rounded shapes, filled illustrations). Colours, corner sizes and spacing in `styles.css` are copied from that system's tokens. Chickens, goats, profit and loss always use the shared meaning colours, and profit/loss always shows ▲/▼ and the word.
+The app uses **Design System A: Fresh & Trusted Farm** (green-led, soft rounded shapes, filled illustrations). Colours, corner sizes and spacing in `styles.css` are copied from that system's tokens. Chickens, goats, sheep, profit and loss always use the shared meaning colours, and profit/loss always shows ▲/▼ and the word.
 
 Fonts are Fraunces (headings) and Nunito Sans (text), loaded from Google Fonts without blocking the page. With no internet the app falls back to Georgia and the phone's own sans font, and keeps working.
 
-What Bashir gets: brand illustrations on every button and entry, +/− buttons on counts, Today/Yesterday date buttons, the last price used filled in for him (per entry type, and per goat event), and "Save & record another" for several sales in a row.
+What Bashir gets: brand illustrations on every button and entry, +/− buttons on counts, Today/Yesterday date buttons, the last price used filled in for him (per entry type, and per goat or sheep event), and "Save & record another" for several sales in a row.
 
-What Aminu gets: Week (Monday to Sunday), Month and All time views; chickens vs goats money in, money out and profit, with whole-farm costs on their own line; a chickens-vs-goats profit chart; bottom tabs on a phone and a side menu on a laptop.
+What Aminu gets: Week (Monday to Sunday), Month and All time views; chickens, goats and sheep money in, money out and profit, with whole-farm costs on their own line; a profit chart with a bar for each; bottom tabs on a phone and a side menu on a laptop.
 
 ## Files
 
@@ -46,16 +46,16 @@ What Aminu gets: Week (Monday to Sunday), Month and All time views; chickens vs 
 - Owners manage who can use the app in the Staff tab. Removed people keep their past entries but see nothing.
 - Aminu can record, change and delete anything. Every change and delete is kept in the Change history (All entries tab).
 - Batch ID is made automatically from the date bought: `W{week of month}-{MM}-{YYYY}` (days 1–7 = W1, 8–14 = W2 … 29–31 = W5). Only one batch per week.
-- Can't sell or record deaths of more chickens than are alive in that batch, or more goats than are on the farm.
+- Can't sell or record deaths of more chickens than are alive in that batch, or more goats (or sheep) than are on the farm, by gender.
 - Receipt photos are shrunk on the phone before upload (saves data) and stored privately; only signed-in users can view them.
 
 ## How the numbers are worked out
 
 - **Batch profit/loss** = chicken sales from that batch − (chicks bought × price each).
 - **Chickens alive** = bought − sold − died, across all batches.
-- **Goats now** = starting count + kids born + bought − died − sold.
-- **Monthly money in** = chicken sales + goat sales in that month.
-- **Monthly money out** = chicks bought + chicken feed + goat feed + medicine + light bulbs + electricity + other + goats bought in that month.
+- **Goats alive now** (and **Sheep alive now**) = starting count + born + bought − died − sold.
+- **Monthly money in** = chicken sales + goat sales + sheep sales in that month.
+- **Monthly money out** = chicks bought + chicken, goat and sheep feed + medicine + light bulbs + electricity + transport + other + goats and sheep bought in that month.
 - **Monthly profit/loss** = money in − money out. Counted on the day money moved.
 
 ## Demo mode

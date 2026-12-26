@@ -7,14 +7,14 @@ Instructions for any Claude (or developer) working on this repo. Keep it short a
 Grain-Graze farm records app for **Grain-Graze Agricultural & Consultancy LTD** (chickens and goats, Kaduna, Nigeria). Built and maintained by **Laive AI** (hassan@laiveai.com).
 
 - Live at **https://www.graingraze.org** (Vercel, deploys from GitHub). Database: Supabase project **"Grain-Graze Pro"** (renamed from "Grain-Graze Free") in the **LaiveAI** org (PRO plan).
-- Version 2.1 (16 Dec 2026): batch tracking, goat gender, Excel export. See `CHANGELOG.md`.
+- Version 2.4 (25 Dec 2026): sheep, sheep feed, Transport spending, header fix for big iPhones. Before that 2.1 (Laive AI calls it v2.3): batch tracking, goat gender, Excel export. See `CHANGELOG.md`.
 - People: **Aminu** (owner) sees the dashboard; **Bashir** (worker) records. Owners can switch to "Record view". More workers are added from the **Staff** tab.
 - Users are farm staff, not technical. All words on screen are plain English: no jargon ("sync", "record type", "entity").
 
 ## Hard rules
 
 1. **No build step and no outside libraries** in the app. Plain HTML, CSS, JavaScript modules. Vercel serves the folder as-is. (Test tools in `tests/` may use Node, Python, Playwright, Postgres.)
-2. **Look and feel = Design System A "Fresh & Trusted Farm".** Colours and sizes are CSS variables at the top of `styles.css`. Chicken = yellow, goat = brown, profit = green ▲, loss = red ▼, always with the word. Don't restyle without being asked.
+2. **Look and feel = Design System A "Fresh & Trusted Farm".** Colours and sizes are CSS variables at the top of `styles.css`. Chicken = yellow, goat = brown, sheep = slate blue-grey, profit = green ▲, loss = red ▼, always with the word. Don't restyle without being asked.
 3. **Never put a secret key in the app.** `config.js` holds only the Supabase URL and the *publishable/anon* key. Anything needing the secret (service role) key goes in an Edge Function (`supabase/functions/`).
 4. **Every rule exists twice:** in the app (to show the right buttons and messages: `js/core/rules.js`, `js/core/kinds.js`) and in the database (to enforce it: `supabase/migrations/`). Change both, and add a test.
 5. **Database changes = a new numbered file** in `supabase/migrations/` (`0003_…sql`). Never edit an applied migration. Make it safe to re-run. Test with `bash tests/db/run.sh` before applying.
@@ -35,6 +35,7 @@ Grain-Graze farm records app for **Grain-Graze Agricultural & Consultancy LTD** 
 | Change a form or a validation | `js/core/kinds.js` |
 | Change the Excel export | `js/core/report.js` (content), `js/core/xlsx.js` (file format), `js/ui/export.js` (screen) |
 | Change batch tracking | `js/ui/batch.js` + `calc.batchSummary` / `calc.aliveSeries` |
+| Change goats or sheep (both) | `herdKind()` in `js/core/kinds.js`, `calc.herdSummary` / `calc.herdGenders`, `herds()` in `js/views/owner.js` |
 | Change the database | `supabase/migrations/` (new file) — see `supabase/README.md` |
 | Know why something is the way it is | `docs/DECISIONS.md` |
 | See what changed when | `CHANGELOG.md` |
@@ -48,6 +49,7 @@ bash tests/run_all.sh           # all checks
 
 ## Open items / known limits
 
+- v2.4 needs `supabase/paste/2026-12-25_v2.4_database_update.sql` run on live **before** the app upload (until then the app still opens, with no sheep; saving sheep, sheep feed or transport fails).
 - Live database: the Supabase connector in Claude is linked only to the organisation holding "Whatsapp Sales Automation Project", not the one holding Grain-Graze Pro. Until that's fixed, database updates go as a paste-in file (`supabase/paste/`).
 
 - Edits and deletes of entries that were already sent need signal (only *new* entries are kept offline).
